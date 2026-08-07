@@ -1003,7 +1003,18 @@ class Server : KoinComponent {
         launch { OAuthService().init() }
         launch { resourceServer.run() }
         launch { apiServer.run() }
-        launch { JDA("MTI0OTI4Mjc2ODc4NjAzMDY1Mw.Gu5v7i.PoyQ4vYXlzieG1lhxKsOblen9fm6-g6cNcAZWM") }
+        launch {
+          val discordToken = System.getenv("DISCORD_BOT_TOKEN")
+          if(discordToken.isNullOrBlank()) {
+            logger.info("DISCORD_BOT_TOKEN is not set, Discord bot is disabled")
+          } else {
+            try {
+              JDA(discordToken)
+            } catch(exception: Exception) {
+              logger.warn("Failed to start Discord bot", exception)
+            }
+          }
+        }
 
         ServerStartedMessage().send()
         logger.info("Server started...")
