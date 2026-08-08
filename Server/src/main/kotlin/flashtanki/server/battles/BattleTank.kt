@@ -92,6 +92,10 @@ class BattleTank(
   }
 
   private suspend fun killSelf() {
+    // If garage re-armor countdown was showing, cancel it and clear client HUD (`die`).
+    // Otherwise the indicator stays after death and can persist across leave/rejoin.
+    player.clearEquipmentChangeCountdown(clearClientHud = true)
+
     deactivate()
     state = TankState.Dead
 
@@ -224,8 +228,12 @@ class BattleTank(
   }
 
   suspend fun selfDestruct(silent: Boolean = false) {
-    if(state == TankState.Dead) return
+    if(state == TankState.Dead) {
+      player.clearEquipmentChangeCountdown(clearClientHud = true)
+      return
+    }
     killSelf()
+    selfDestructing = false
     if(silent) {
       Command(CommandName.KillTankSilent, id).sendTo(battle)
     } else {

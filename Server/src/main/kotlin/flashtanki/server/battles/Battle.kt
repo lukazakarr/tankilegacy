@@ -198,52 +198,42 @@ class Battle(
 
 suspend fun createBonusRegions(socket: UserSocket) {
     val battle = this
-    val healthBonusPoints = battle.map.bonuses
-        .filter { bonus -> bonus.types.contains(BonusType.Health) }
-        .filter { bonus -> bonus.modes.contains(if (battle.modeHandler.mode != BattleMode.Juggernaut) battle.modeHandler.mode else BattleMode.Deathmatch) }
-	val armorBonusPoints = battle.map.bonuses
-        .filter { bonus -> bonus.types.contains(BonusType.DoubleArmor) }
-        .filter { bonus -> bonus.modes.contains(if (battle.modeHandler.mode != BattleMode.Juggernaut) battle.modeHandler.mode else BattleMode.Deathmatch) }
-	val damageBonusPoints = battle.map.bonuses
-        .filter { bonus -> bonus.types.contains(BonusType.DoubleDamage) }
-        .filter { bonus -> bonus.modes.contains(if (battle.modeHandler.mode != BattleMode.Juggernaut) battle.modeHandler.mode else BattleMode.Deathmatch) }
-    val nitroBonusPoints = battle.map.bonuses
-        .filter { bonus -> bonus.types.contains(BonusType.Nitro) }
-        .filter { bonus -> bonus.modes.contains(if (battle.modeHandler.mode != BattleMode.Juggernaut) battle.modeHandler.mode else BattleMode.Deathmatch) }
-	for (healthBonusPoint in healthBonusPoints) {
-        val x = (healthBonusPoint.position.min.x + healthBonusPoint.position.max.x) / 2
-        val y = (healthBonusPoint.position.min.y + healthBonusPoint.position.max.y) / 2
-        val z = (healthBonusPoint.position.min.z + healthBonusPoint.position.max.z) / 2
-        Command(CommandName.AddBonusRegion, x.toString(), y.toString(), z.toString(), "health".toString()).send(socket)
-    }
-	
-	for (armorBonusPoint in armorBonusPoints) {
-        val x = (armorBonusPoint.position.min.x + armorBonusPoint.position.max.x) / 2
-        val y = (armorBonusPoint.position.min.y + armorBonusPoint.position.max.y) / 2
-        val z = (armorBonusPoint.position.min.z + armorBonusPoint.position.max.z) / 2
-        Command(CommandName.AddBonusRegion, x.toString(), y.toString(), z.toString(), "armor".toString()).send(socket)
-    }
-	
-	for (damageBonusPoint in damageBonusPoints) {
-        val x = (damageBonusPoint.position.min.x + damageBonusPoint.position.max.x) / 2
-        val y = (damageBonusPoint.position.min.y + damageBonusPoint.position.max.y) / 2
-        val z = (damageBonusPoint.position.min.z + damageBonusPoint.position.max.z) / 2
-        Command(CommandName.AddBonusRegion, x.toString(), y.toString(), z.toString(), "damage".toString()).send(socket)
+
+    fun regionCenter(bonus: ServerMapBonusPoint): Triple<Double, Double, Double> {
+      val x = (bonus.position.min.x + bonus.position.max.x) / 2
+      val y = (bonus.position.min.y + bonus.position.max.y) / 2
+      // Place the drop-zone overlay just above the region floor so the ground
+      // decal/gradient sits on the mesh instead of floating at the AABB mid-height.
+      val z = bonus.position.min.z + 1.0
+      return Triple(x, y, z)
     }
 
-    for (nitroBonusPoint in nitroBonusPoints) {
-        val x = (nitroBonusPoint.position.min.x + nitroBonusPoint.position.max.x) / 2
-        val y = (nitroBonusPoint.position.min.y + nitroBonusPoint.position.max.y) / 2
-        val z = (nitroBonusPoint.position.min.z + nitroBonusPoint.position.max.z) / 2
-        Command(CommandName.AddBonusRegion, x.toString(), y.toString(), z.toString(), "nitro".toString()).send(socket)
+    suspend fun sendRegions(type: BonusType, clientKey: String) {
+      battle.map.bonuses
+        .filter { bonus -> bonus.types.contains(type) }
+        .filter { bonus ->
+          bonus.modes.contains(
+            if (battle.modeHandler.mode != BattleMode.Juggernaut) battle.modeHandler.mode
+            else BattleMode.Deathmatch
+          )
+        }
+        .forEach { bonus ->
+          val (x, y, z) = regionCenter(bonus)
+          Command(CommandName.AddBonusRegion, x.toString(), y.toString(), z.toString(), clientKey).send(socket)
+        }
     }
+
+    sendRegions(BonusType.Health, "health")
+    sendRegions(BonusType.DoubleArmor, "armor")
+    sendRegions(BonusType.DoubleDamage, "damage")
+    sendRegions(BonusType.Nitro, "nitro")
 
     if (droppedGoldBoxes.isNotEmpty() && droppedGoldIds.isNotEmpty()) {
         for (goldRegion in droppedGoldBoxes)
         {
           val x = (goldRegion.position.min.x + goldRegion.position.max.x) / 2
           val y = (goldRegion.position.min.y + goldRegion.position.max.y) / 2
-          val z = (goldRegion.position.min.z + goldRegion.position.max.z) / 2
+          val z = goldRegion.position.min.z + 1.0
           Command(CommandName.AddOneGoldRegion, x.toString(), y.toString(), z.toString(), droppedGoldIds[droppedGoldBoxes.indexOf(goldRegion)].toString()).send(socket)
         }
     }

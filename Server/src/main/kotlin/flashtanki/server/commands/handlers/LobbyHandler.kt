@@ -359,13 +359,18 @@ class LobbyHandler : ICommandHandler, KoinComponent {
         if(player.equipmentChanged && !tank.selfDestructing) {
           val delay = 3.seconds
 
+          tank.selfDestructing = true
           Command(CommandName.EquipmentChangedCountdown, delay.inWholeMilliseconds.toString()).send(socket)
 
-          player.coroutineScope.launchDelayed(delay) {
+          player.equipmentChangeJob?.cancel()
+          player.equipmentChangeJob = player.coroutineScope.launchDelayed(delay) {
+            player.equipmentChangeJob = null
             tank.selfDestruct(silent = true)
           }
         }
       } else {
+        // Dead / respawning: apply immediately; clear any stale countdown HUD first.
+        player.clearEquipmentChangeCountdown(clearClientHud = true)
         player.changeEquipment()
       }
     } else {

@@ -2,6 +2,7 @@ package flashtanki.server.battles
 
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import mu.KotlinLogging
@@ -65,9 +66,29 @@ class BattlePlayer(
 
   var equipmentChanged: Boolean = false
 
+  /** Job for the 3s self-destruct after garage equipment change (`reloadScheduled` HUD). */
+  var equipmentChangeJob: Job? = null
+
   var isActive: Boolean = false
 
+  /**
+   * Cancels a pending equipment-change self-destruct.
+   * Client maps `reloadScheduled` → death countdown HUD and `die` → clears it (Gelifo).
+   * If the tank dies another way (or the player leaves) without `die`, that HUD sticks —
+   * including across leave/rejoin — so we must clear it explicitly.
+   */
+  suspend fun clearEquipmentChangeCountdown(clearClientHud: Boolean = false) {
+    val hadCountdown = equipmentChangeJob != null || tank?.selfDestructing == true
+    equipmentChangeJob?.cancel()
+    equipmentChangeJob = null
+    tank?.selfDestructing = false
+    if (clearClientHud && hadCountdown) {
+      Command(CommandName.KillTankSilent, user.username).send(socket)
+    }
+  }
+
   suspend fun deactivate(terminate: Boolean = false) {
+    clearEquipmentChangeCountdown(clearClientHud = terminate)
     tank?.deactivate(terminate)
     coroutineScope.cancel()
 
@@ -399,6 +420,10 @@ class BattlePlayer(
 
   suspend fun changeEquipment(silent: Boolean=false) {
     val tank = tank ?: throw Exception("No Tank")
+
+    equipmentChanged = false
+    // Countdown already finished via silent self-destruct (`die`), or never shown (dead tank).
+    clearEquipmentChangeCountdown(clearClientHud = false)
 
     Command(CommandName.BattlePlayerRemove, user.username).sendTo(battle)
     tank.initSelf()
