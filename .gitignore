@@ -1,0 +1,5 @@
+﻿tools/
+Server/build/
+Server/.gradle/
+Server/.idea/
+*.jar
