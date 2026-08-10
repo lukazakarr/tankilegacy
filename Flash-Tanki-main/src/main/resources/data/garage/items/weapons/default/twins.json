@@ -437,7 +437,7 @@
     "3": {
       "previewResourceId": 705554,
       "object3ds": 499715,
-      "rank": 24,
+      "rank": 27,
       "price": 220000,
       "properties": [
         {
@@ -578,5 +578,5 @@
       }
     }
   },
-  "skins":[]
+  "skins": []
 }

@@ -8,15 +8,15 @@
   "visual": {
     "angleX": -0.85,
     "angleZ": 2.5,
-    "lightColor": 9606794,
-    "shadowColor": 6184798,
-    "fogAlpha": 0.36,
-    "fogColor": 14214386,
-    "farLimit": 8500,
-    "nearLimit": 4200,
+    "lightColor": 8419955,
+    "shadowColor": 6184542,
+    "fogAlpha": 0.25,
+    "fogColor": 15333375,
+    "farLimit": 10000,
+    "nearLimit": 5000,
     "gravity": 1000,
     "skyboxRevolutionSpeed": 0,
-    "ssaoColor": 2373833,
+    "ssaoColor": 2374217,
     "dustAlpha": 0.75,
     "dustDensity": 0.15,
     "dustFarDistance": 7000,
@@ -2207,7 +2207,7 @@
   "bonuses": [
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "health"
       ],
@@ -2238,71 +2238,9 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
-        "gold"
-      ],
-      "modes": [
-        "CP",
-        "CTF",
-        "TDM",
-        "DM"
-      ],
-      "parachute": true,
-      "position": {
-        "min": {
-          "x": -10000,
-          "y": -4000,
-          "z": 2250
-        },
-        "max": {
-          "x": -9500,
-          "y": -3500,
-          "z": 2550
-        }
-      },
-      "rotation": {
-        "x": 0,
-        "y": 0,
-        "z": 0
-      }
-    },
-    {
-      "name": "free-bonus",
-      "free": false,
-      "types": [
-        "gold"
-      ],
-      "modes": [
-        "CP",
-        "CTF",
-        "TDM",
-        "DM"
-      ],
-      "parachute": true,
-      "position": {
-        "min": {
-          "x": -1250,
-          "y": 5250,
-          "z": 2250
-        },
-        "max": {
-          "x": -750,
-          "y": 5750,
-          "z": 2550
-        }
-      },
-      "rotation": {
-        "x": 0,
-        "y": 0,
-        "z": 0
-      }
-    },
-    {
-      "name": "free-bonus",
-      "free": false,
-      "types": [
-        "gold"
+        "mine"
       ],
       "modes": [
         "CP",
@@ -2331,9 +2269,9 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
-        "gold"
+        "mine"
       ],
       "modes": [
         "CP",
@@ -2455,7 +2393,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "nitro"
       ],
@@ -2548,7 +2486,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "double_damage"
       ],
@@ -2579,7 +2517,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "double_armor"
       ],
@@ -2610,7 +2548,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "double_armor"
       ],
@@ -2641,7 +2579,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "health"
       ],
@@ -2672,7 +2610,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "double_damage"
       ],
@@ -2703,7 +2641,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "double_damage"
       ],
@@ -2734,7 +2672,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "nitro"
       ],
@@ -2765,7 +2703,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "health"
       ],
@@ -2796,7 +2734,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "nitro"
       ],
@@ -2827,7 +2765,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "double_armor"
       ],
@@ -2858,7 +2796,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "nitro"
       ],
@@ -2889,7 +2827,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "double_damage"
       ],
@@ -2920,7 +2858,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "double_armor"
       ],
@@ -2951,7 +2889,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "health"
       ],
@@ -2982,7 +2920,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "health"
       ],
@@ -3044,7 +2982,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "double_armor"
       ],
@@ -3075,7 +3013,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "double_armor"
       ],
@@ -3106,7 +3044,7 @@
     },
     {
       "name": "free-bonus",
-      "free": false,
+      "free": true,
       "types": [
         "double_damage"
       ],

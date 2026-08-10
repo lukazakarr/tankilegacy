@@ -154,6 +154,7 @@ class UserSocket(
     if(player != null) { // Remove player from battle
       player.deactivate(terminate = true)
       player.battle.players.remove(player)
+      player.battle.stopPickupSuppliesIfEmpty()
     }
 
     server.players.remove(this)
@@ -547,7 +548,7 @@ class UserSocket(
   suspend fun initClient() {
     val locale = locale ?: throw IllegalStateException("Socket locale is null")
 
-    Command(CommandName.InitExternalModel, "http://localhost/").send(this)
+    Command(CommandName.InitExternalModel, resolvePublicResourcesUrl()).send(this)
     Command(
       CommandName.InitRegistrationModel,
       InitRegistrationModelData(
@@ -642,26 +643,10 @@ suspend fun initBattleList() {
   )
 
   suspend fun OpenedItems() {
-    val itemsList = listOf(
-      Item(
-        itemViewCategory = "weapon",
-        preview = 770995,
-        item = "thunder",
-        category = "weapon",
-        modification = 2,
-        name = "Гром",
-        position = 1
-      )
-    )
-    val openedItemsData = OpenedItemsData(itemsList)
-
-    Command(CommandName.OpenedItems, openedItemsData.toJson()).send(this)
+    // Stub disabled — real unlocks use notifyXtUnlocked / OpenedItemsData
   }
 
   suspend fun initGarage() {
-
-    val entityManager = HibernateUtils.createEntityManager()
-
     val user = user ?: throw Exception("No User")
     val locale = locale ?: throw IllegalStateException("Socket locale is null")
 
@@ -670,24 +655,36 @@ suspend fun initBattleList() {
 
     val marketItems = marketRegistry.items
 
-    /*if (user.premium == 0) {
-      user.equipment.paintId = "green"
-      entityManager.merge(user.equipment)
-    }*/
-
     // Deduplicate broken inventory rows (e.g. after aborted kit buys) so garage can load.
+    // Use id.itemName (not marketItem) so orphan rows for deleted market items do not throw.
     val seenItemIds = HashSet<String>()
-    val duplicateItems = user.items.filter { !seenItemIds.add(it.marketItem.id) }
+    val duplicateItems = user.items.filter { !seenItemIds.add(it.id.itemName) }
     if(duplicateItems.isNotEmpty()) {
       logger.warn { "Removing ${duplicateItems.size} duplicate garage item(s) for ${user.username}" }
       user.items.removeAll(duplicateItems.toSet())
     }
 
+    // Drop user rows for market items that no longer exist (e.g. removed smoke supply).
+    // Accessing marketItem on orphans throws "Item X not found" and breaks the whole garage.
+    val orphanItems = user.items.filter { marketItems[it.id.itemName] == null }
+    if(orphanItems.isNotEmpty()) {
+      logger.warn {
+        "Removing ${orphanItems.size} orphan garage item(s) for ${user.username}: " +
+          orphanItems.joinToString { it.id.itemName }
+      }
+      user.items.removeAll(orphanItems.toSet())
+    }
+
     marketItems.forEach { (_, marketItem) ->
       val userItem = user.items.firstOrNull { it.marketItem == marketItem }
+      val ownedSkins = user.ownedSkins
       val clientMarketItems = when(marketItem) {
-        is ServerGarageItemWeapon -> garageItemConverter.toClientWeapon(marketItem, locale)
-        is ServerGarageItemHull -> garageItemConverter.toClientHull(marketItem, locale)
+        is ServerGarageItemWeapon -> garageItemConverter.toClientWeapon(
+          marketItem, locale, ownedSkins, userItem as? ServerGarageUserItemWithModification
+        )
+        is ServerGarageItemHull -> garageItemConverter.toClientHull(
+          marketItem, locale, ownedSkins, userItem as? ServerGarageUserItemWithModification
+        )
         is ServerGarageItemResistance -> listOf(garageItemConverter.toClientResistance(marketItem, locale))
         is ServerGarageItemPaint -> listOf(garageItemConverter.toClientPaint(marketItem, locale))
         is ServerGarageItemSupply -> listOf(garageItemConverter.toClientSupply(marketItem, userItem as ServerGarageUserItemSupply?, locale))
@@ -763,7 +760,12 @@ suspend fun initBattleList() {
       CommandName.InitMountedItem,
       user.equipment.weapon.mountName, user.equipment.weapon.modification.object3ds.toString()
     ).send(this)
-    val coloring = user.equipment.paint.marketItem.animatedColoring ?: user.equipment.paint.marketItem.coloring
+    // InitMountedItem resource id must be ImageResource (static). Animation comes from
+    // garage item animatedColoring via MountItem / Item3DModel.
+    val paintMarket = user.equipment.paint.marketItem
+    val coloring = paintMarket.coloring
+      ?: if (paintMarket.animatedColoring != null) 976299 else null
+      ?: 976299
     Command(CommandName.InitMountedItem, user.equipment.paint.mountName, coloring.toString()).send(this)
 	Command(CommandName.InitMountedItem, user.equipment.resistance.mountName, "").send(this)
     Command(CommandName.InitGarageMarket, InitGarageMarketData(items = marketParsed, delayMountArmorInSec = hullDelayMount, delayMountWeaponInSec = weaponDelayMount, delayMountColorInSec = colormapDelayMount).toJson()).send(this)
@@ -882,6 +884,42 @@ suspend fun initBattleList() {
     user?.setBanInfo(until, reason)
 
     deactivate()
+  }
+
+  private fun resolvePublicResourcesUrl(): String {
+    // Local / LAN clients should never go through ngrok (huge latency per asset).
+    if (isLanOrLocalClient()) {
+      return "http://127.0.0.1:8080/"
+    }
+
+    val fromEnv = System.getenv("PUBLIC_RESOURCES_URL")?.trim().orEmpty()
+    if (fromEnv.isNotEmpty()) {
+      return if (fromEnv.endsWith("/")) fromEnv else "$fromEnv/"
+    }
+
+    val file = java.io.File("public-resources.url")
+    if (file.isFile) {
+      val fromFile = file.readText().trim()
+      if (fromFile.isNotEmpty()) {
+        return if (fromFile.endsWith("/")) fromFile else "$fromFile/"
+      }
+    }
+
+    return "http://127.0.0.1:8080/"
+  }
+
+  private fun isLanOrLocalClient(): Boolean {
+    val addr = remoteAddress
+    if (addr !is InetSocketAddress) return false
+    val host = (addr.hostname ?: "").lowercase()
+    if (host.isEmpty()) return false
+    if (host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "0:0:0:0:0:0:0:1") return true
+    if (host.startsWith("192.168.")) return true
+    if (host.startsWith("10.")) return true
+    if (host.startsWith("169.254.")) return true
+    // 172.16.0.0 – 172.31.255.255
+    if (host.matches(Regex("^172\\.(1[6-9]|2[0-9]|3[0-1])\\..+"))) return true
+    return false
   }
 
   override fun toString(): String = buildString {

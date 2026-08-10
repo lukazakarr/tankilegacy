@@ -2,5 +2,6 @@
   <server address="127.0.0.1">
     <port>2351</port>
   </server>
+  <resources>http://127.0.0.1:8080/</resources>
   <status>available</status>
 </cfg>

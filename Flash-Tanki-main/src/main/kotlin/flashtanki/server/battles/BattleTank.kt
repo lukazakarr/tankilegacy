@@ -7,15 +7,18 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import flashtanki.server.ISocketServer
 import flashtanki.server.battles.effect.TankEffect
+import flashtanki.server.battles.supply.TankSupplySystem
 import flashtanki.server.battles.mode.*
 import flashtanki.server.battles.weapons.WeaponHandler
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.datetime.Instant
 import flashtanki.server.client.*
 import flashtanki.server.commands.Command
 import flashtanki.server.commands.CommandName
 import flashtanki.server.garage.ServerGarageUserItemHull
 import flashtanki.server.garage.ServerGarageUserItemPaint
 import flashtanki.server.garage.ServerGarageUserItemResistance
+import flashtanki.server.garage.MicroUpgrades
 import flashtanki.server.math.Quaternion
 import flashtanki.server.math.Vector3
 import flashtanki.server.math.distanceTo
@@ -58,11 +61,22 @@ class BattleTank(
 
   var selfDestructing: Boolean = false
 
+  /** Authoritative supply state machine (core 40s/60s + shared delay; mine/gold independent). */
+  val supplySystem = TankSupplySystem(this)
+
+  /** Smoke grenade cooldown end (hold-F throw). */
+  var smokeReadyAt: Instant? = null
+
   val clientHealth: Int
     get() = floor((health / hull.modification.maxHealth) * TankConstants.MAX_HEALTH).toInt()
 
+  /**
+   * Leave phantom (SemiActive) and become fully playable.
+   * Idempotent: re-sends activate_tank even if already Active so a missed
+   * packet cannot leave the client stuck in phantom.
+   */
   suspend fun activate() {
-    if(state == TankState.Active) return
+    if(state != TankState.SemiActive && state != TankState.Active) return
 
     state = TankState.Active
 
@@ -85,47 +99,51 @@ class BattleTank(
       }
     }
     effects.clear()
+    supplySystem.reset()
+    smokeReadyAt = null
 
     if(terminate || battle.properties[BattleProperty.DeactivateMinesOnDeath]) {
       battle.mineProcessor.deactivateAll(player)
+      battle.smokeProcessor.deactivateAll(player)
     }
   }
 
+  /**
+   * Mark dead + stats + CTF drop. Death visuals/respawn are sent by callers:
+   * this Flash client ignores local_user_killed; it needs die/kill_tank.
+   * Always NonCancellable so tank.coroutineScope.cancel() cannot abort the kill.
+   */
   private suspend fun killSelf() {
-    state = TankState.Dead
-
-    player.deaths++
-
-    (battle.modeHandler as? CaptureTheFlagModeHandler)?.let { handler ->
-      val flag = handler.flags[player.team.opposite]
-      if(flag is FlagCarryingState && flag.carrier == this) {
-        handler.dropFlag(flag.team, this, position)
-      }
-    }
-
-    // Send death packets before cancelling tank.coroutineScope — otherwise a
-    // self-destruct job scheduled on that scope is cancelled mid-kill and the
-    // client never receives kill_tank (stuck SD UI, no respawn).
     withContext(NonCancellable) {
-      player.updateStats()
-      Command(CommandName.KillLocalTank).send(socket)
-    }
+      state = TankState.Dead
 
-    deactivate()
-    // Client frequently fails to send readyToSpawn after kill — server drives respawn.
-    player.scheduleRespawnAfterDeath()
+      player.deaths++
+      player.updateStats()
+
+      (battle.modeHandler as? CaptureTheFlagModeHandler)?.let { handler ->
+        val flag = handler.flags[player.team.opposite]
+        if(flag is FlagCarryingState && flag.carrier == this@BattleTank) {
+          handler.dropFlag(flag.team, this@BattleTank, position)
+        }
+      }
+
+      deactivate()
+      player.scheduleRespawnAfterDeath()
+    }
   }
 
   suspend fun killBy(killer: BattleTank) {
-    killSelf()
+    withContext(NonCancellable) {
+      Command(
+        CommandName.KillTank,
+        id,
+        TankKillType.ByPlayer.key,
+        killer.id,
+        killer.weapon.item.mountName.substringBeforeLast("_")
+      ).sendTo(battle)
 
-    Command(
-      CommandName.KillTank,
-      id,
-      TankKillType.ByPlayer.key,
-      killer.id,
-      killer.weapon.item.mountName.substringBeforeLast("_")
-    ).sendTo(battle)
+      killSelf()
+    }
 
     killer.player.kills = when {
       id == killer.id && killer.player.kills > 0 -> killer.player.kills - 1
@@ -199,45 +217,47 @@ class BattleTank(
 
     player.kills = maxOf(player.kills - 1, 0)
 
-    killSelf()
+    withContext(NonCancellable) {
+      Command(
+        CommandName.KillTank,
+        id,
+        TankKillType.SelfDestruct.key,
+        id,
+        ""
+      ).sendTo(battle)
+
+      killSelf()
+    }
 
     logger.debug("Tank (ID: $id) was destroyed by kill-zone")
-
-    Command(
-      CommandName.KillTank,
-      id,
-      TankKillType.SelfDestruct.key,
-      id,
-      ""
-    ).sendTo(battle)
   }
 
+  /**
+   * Self-destruct / equipment rearm.
+   * Send die/kill_tank before deactivate so Muguv countdown clears and corpse fades.
+   */
   suspend fun selfDestruct(silent: Boolean = false) {
     if(state == TankState.Dead) return
+
     selfDestructing = false
-    // Death packets must not be cancelled by deactivate()/coroutineScope.cancel().
+
     withContext(NonCancellable) {
-      killSelf()
+      // Local die first: clears Muguv/Qohygyd (Vopetycy) + starts corpse fade.
+      // Then battle-wide kill for everyone else (exclude self to avoid double die).
+      Command(CommandName.KillTankSilent, id).send(socket)
       if(silent) {
-        Command(CommandName.KillTankSilent, id).sendTo(battle)
+        Command(CommandName.KillTankSilent, id).sendTo(battle, exclude = player)
       } else {
-        player.kills = maxOf(player.kills - 1, 0)
         Command(
           CommandName.KillTank,
           id,
           TankKillType.SelfDestruct.key,
           id,
           ""
-        ).sendTo(battle)
-
-        if(battle.modeHandler is TeamModeHandler) {
-          val handler = battle.modeHandler
-          if(handler is TeamDeathmatchModeHandler) {
-            handler.decreaseScore(player)
-          }
-        }
+        ).sendTo(battle, exclude = player)
       }
-      Unit
+
+      killSelf()
     }
   }
 
@@ -310,7 +330,10 @@ fun BattleTank.distanceTo(another: BattleTank): Double {
   return position.distanceTo(another.position)
 }
 
-fun BattleTank.getInitTank() = InitTankData(
+fun BattleTank.getInitTank(): InitTankData {
+  val hullMul = MicroUpgrades.battleBonusMultiplier(hull)
+  val weaponMul = MicroUpgrades.battleBonusMultiplier(weapon.item)
+  return InitTankData(
   battleId = battle.id,
   hull_id = hull.mountName,
   turret_id = weapon.item.mountName,
@@ -324,29 +347,33 @@ fun BattleTank.getInitTank() = InitTankData(
   state = state.tankInitKey,
   health = clientHealth,
 
-  // Hull physics
-  maxSpeed = hull.modification.physics.speed,
-  maxTurnSpeed = hull.modification.physics.turnSpeed,
-  acceleration = hull.modification.physics.acceleration,
-  reverseAcceleration = hull.modification.physics.reverseAcceleration,
-  sideAcceleration = hull.modification.physics.sideAcceleration,
-  turnAcceleration = hull.modification.physics.turnAcceleration,
-  reverseTurnAcceleration = hull.modification.physics.reverseTurnAcceleration,
+  // Hull physics (+micro)
+  maxSpeed = hull.modification.physics.speed * hullMul,
+  maxTurnSpeed = hull.modification.physics.turnSpeed * hullMul,
+  acceleration = hull.modification.physics.acceleration * hullMul,
+  reverseAcceleration = hull.modification.physics.reverseAcceleration * hullMul,
+  sideAcceleration = hull.modification.physics.sideAcceleration * hullMul,
+  turnAcceleration = hull.modification.physics.turnAcceleration * hullMul,
+  reverseTurnAcceleration = hull.modification.physics.reverseTurnAcceleration * hullMul,
   dampingCoeff = hull.modification.physics.damping,
   mass = hull.modification.physics.mass,
-  power = hull.modification.physics.power,
+  power = hull.modification.physics.power * hullMul,
 
-  // Weapon physics
-  turret_turn_speed = weapon.item.modification.physics.turretRotationSpeed,
-  turretTurnAcceleration = weapon.item.modification.physics.turretTurnAcceleration,
+  // Weapon physics (+micro)
+  turret_turn_speed = weapon.item.modification.physics.turretRotationSpeed * weaponMul,
+  turretTurnAcceleration = weapon.item.modification.physics.turretTurnAcceleration * weaponMul,
   kickback = weapon.item.modification.physics.kickback,
-  impact_force = weapon.item.modification.physics.impactForce,
+  impact_force = weapon.item.modification.physics.impactForce * weaponMul,
 
   // Weapon visual
   sfxData = (weapon.item.modification.visual ?: weapon.item.marketItem.modifications[0]!!.visual)!!.toJson() // TODO(Assasans)
 )
+}
 
-fun BattleTank.getSpawnTank() = SpawnTankData(
+fun BattleTank.getSpawnTank(): SpawnTankData {
+  val hullMul = MicroUpgrades.battleBonusMultiplier(hull)
+  val weaponMul = MicroUpgrades.battleBonusMultiplier(weapon.item)
+  return SpawnTankData(
   tank_id = id,
   health = clientHealth,
   incration_id = player.incarnation,
@@ -356,16 +383,17 @@ fun BattleTank.getSpawnTank() = SpawnTankData(
   z = position.z,
   rot = orientation.toEulerAngles().z,
 
-  // Hull physics
-  speed = hull.modification.physics.speed,
-  turn_speed = hull.modification.physics.turnSpeed,
-  acceleration = hull.modification.physics.acceleration,
-  reverseAcceleration = hull.modification.physics.reverseAcceleration,
-  sideAcceleration = hull.modification.physics.sideAcceleration,
-  turnAcceleration = hull.modification.physics.turnAcceleration,
-  reverseTurnAcceleration = hull.modification.physics.reverseTurnAcceleration,
+  // Hull physics (+micro)
+  speed = hull.modification.physics.speed * hullMul,
+  turn_speed = hull.modification.physics.turnSpeed * hullMul,
+  acceleration = hull.modification.physics.acceleration * hullMul,
+  reverseAcceleration = hull.modification.physics.reverseAcceleration * hullMul,
+  sideAcceleration = hull.modification.physics.sideAcceleration * hullMul,
+  turnAcceleration = hull.modification.physics.turnAcceleration * hullMul,
+  reverseTurnAcceleration = hull.modification.physics.reverseTurnAcceleration * hullMul,
 
-  // Weapon physics
-  turret_rotation_speed = weapon.item.modification.physics.turretRotationSpeed,
-  turretTurnAcceleration = weapon.item.modification.physics.turretTurnAcceleration
+  // Weapon physics (+micro)
+  turret_rotation_speed = weapon.item.modification.physics.turretRotationSpeed * weaponMul,
+  turretTurnAcceleration = weapon.item.modification.physics.turretTurnAcceleration * weaponMul
 )
+}

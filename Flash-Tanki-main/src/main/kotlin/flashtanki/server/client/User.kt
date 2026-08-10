@@ -81,10 +81,28 @@ interface IUserRepository {
 class UserRepository : IUserRepository {
   private val logger = KotlinLogging.logger {}
 
-  private val _entityManagers = ThreadLocal<EntityManager>()
+  private inline fun <T> withEntityManager(block: (EntityManager) -> T): T {
+    val entityManager = HibernateUtils.createEntityManager()
+    try {
+      return block(entityManager)
+    } finally {
+      if(entityManager.isOpen) {
+        entityManager.close()
+      }
+    }
+  }
 
-  private val entityManager: EntityManager
-    get() = HibernateUtils.createEntityManager()
+  private fun hydrateUser(user: User?) {
+    if(user == null) return
+    // Force-load lazy collections before EntityManager closes.
+    user.items.size
+    user.dailyQuests.size
+    user.ownedSkins.size
+    user.equipment.hullId
+    user.equipment.weaponId
+    user.equipment.paintId
+    user.equipment.resistanceId
+  }
 
   override suspend fun md5(input: String): String {
     val md = MessageDigest.getInstance("MD5")
@@ -98,120 +116,150 @@ class UserRepository : IUserRepository {
   }
 
   override suspend fun getUser(id: Int): User? = withContext(Dispatchers.IO) {
-    val entityManager = entityManager
-    entityManager.find(User::class.java, id)
+    withEntityManager { entityManager ->
+      val user = entityManager.find(User::class.java, id)
+      hydrateUser(user)
+      user
+    }
   }
 
   override suspend fun getUser(username: String): User? = withContext(Dispatchers.IO) {
-    val entityManager = entityManager
-    entityManager
-      .createQuery("FROM User WHERE username = :username", User::class.java)
-      .setParameter("username", username)
-      .resultList
-      .singleOrNull()
+    withEntityManager { entityManager ->
+      val user = entityManager
+        .createQuery("FROM User WHERE username = :username", User::class.java)
+        .setParameter("username", username)
+        .resultList
+        .singleOrNull()
+      hydrateUser(user)
+      user
+    }
   }
 
   override suspend fun getUserByHash(hash: String): User? = withContext(Dispatchers.IO) {
-    val entityManager = entityManager
-    entityManager
-            .createQuery("FROM User WHERE hash = :hash", User::class.java)
-            .setParameter("hash", hash)
-            .resultList
-            .singleOrNull()
+    withEntityManager { entityManager ->
+      val user = entityManager
+        .createQuery("FROM User WHERE hash = :hash", User::class.java)
+        .setParameter("hash", hash)
+        .resultList
+        .singleOrNull()
+      hydrateUser(user)
+      user
+    }
   }
 
   override suspend fun getUserCount(): Long = withContext(Dispatchers.IO) {
-    val entityManager = entityManager
-    entityManager
-      .createQuery("SELECT COUNT(1) FROM User", Long::class.java)
-      .singleResult
+    withEntityManager { entityManager ->
+      entityManager
+        .createQuery("SELECT COUNT(1) FROM User", Long::class.java)
+        .singleResult
+    }
   }
 
   override suspend fun createUser(username: String, password: String, snId: String): User? = withContext(Dispatchers.IO) {
-    val entityManager = entityManager
-    getUser(username)?.let { return@withContext null }
+    withEntityManager { entityManager ->
+      val existing = entityManager
+        .createQuery("FROM User WHERE username = :username", User::class.java)
+        .setParameter("username", username)
+        .resultList
+        .singleOrNull()
+      if(existing != null) return@withEntityManager null
 
-    entityManager.transaction.begin()
-
-    // TODO(Assasans): Testing only
-    val user = User(
-      id = 0,
-      username = username,
-      password = password,
-      score = 0,
-      crystals = 500,
-      permissions = Permissions.Superuser.toBitfield(),
-      chatModeratorLevel = 0,
-      premium = 0,
-      items = mutableListOf(),
-      dailyQuests = mutableListOf(),
-      hash = md5(username + ":" + password),
-      snId = snId,
-      currentQuestLevel = 0,
-      currentQuestStreak = 0,
-      canSkipQuestForFree = false
-    )
-    user.items += listOf(
-      ServerGarageUserItemWeapon(user, "smoky", modificationIndex = 0),
-      ServerGarageUserItemHull(user, "hunter", modificationIndex = 0),
-      ServerGarageUserItemResistance(user, "zero"),
-      ServerGarageUserItemPaint(user, "green"),
-      ServerGarageUserItemPaint(user, "holiday")
-    )
-    user.equipment = UserEquipment(
-      hullId = "hunter",
-      weaponId = "smoky",
-      paintId = "green",
-      resistanceId = "zero"
-    )
-    user.equipment.user = user
-
-    entityManager.persist(user)
-    user.items.forEach { item -> entityManager.persist(item) }
-
-    fun addQuest(index: Int, type: KClass<out ServerDailyQuest>, args: Map<String, Any?> = emptyMap()) {
-      fun getParameter(name: String) = type.primaryConstructor!!.parameters.single { it.name == name }
-
-      val quest = type.primaryConstructor!!.callBy(mapOf(
-        getParameter("id") to 0,
-        getParameter("user") to user,
-        getParameter("questIndex") to index,
-        getParameter("current") to 0,
-        getParameter("required") to 2,
-        getParameter("new") to true,
-        getParameter("completed") to false,
-        getParameter("rewards") to mutableListOf<ServerDailyQuestReward>()
-      ) + args.mapKeys { (name) -> getParameter(name) })
-        quest.rewards += listOf(
-                ServerDailyQuestReward(quest, 0, type = ServerDailyRewardType.Crystals, count = Random.nextInt(650, 1650)),
-                ServerDailyQuestReward(quest, 1, type = ServerDailyRewardType.Premium, count = Random.nextInt(1, 3))
+      entityManager.transaction.begin()
+      try {
+        val user = User(
+          id = 0,
+          username = username,
+          password = password,
+          score = 0,
+          crystals = 500,
+          // New accounts: DefaultUser only (/addscore, /addcry). Admins get Superuser separately.
+          permissions = Permissions.DefaultUser.toBitfield(),
+          chatModeratorLevel = 0,
+          premium = 0,
+          items = mutableListOf(),
+          dailyQuests = mutableListOf(),
+          hash = md5(username + ":" + password),
+          snId = snId,
+          currentQuestLevel = 0,
+          currentQuestStreak = 0,
+          canSkipQuestForFree = false
         )
+        user.items += listOf(
+          ServerGarageUserItemWeapon(user, "smoky", modificationIndex = 0),
+          ServerGarageUserItemHull(user, "hunter", modificationIndex = 0),
+          ServerGarageUserItemResistance(user, "zero"),
+          ServerGarageUserItemPaint(user, "green"),
+          ServerGarageUserItemPaint(user, "holiday")
+        )
+        user.equipment = UserEquipment(
+          hullId = "hunter",
+          weaponId = "smoky",
+          paintId = "green",
+          resistanceId = "zero"
+        )
+        user.equipment.user = user
 
-      entityManager.persist(quest)
-      quest.rewards.forEach { reward -> entityManager.persist(reward) }
+        entityManager.persist(user)
+        user.items.forEach { item -> entityManager.persist(item) }
 
-      user.dailyQuests.add(quest)
+        fun addQuest(index: Int, type: KClass<out ServerDailyQuest>, args: Map<String, Any?> = emptyMap()) {
+          fun getParameter(name: String) = type.primaryConstructor!!.parameters.single { it.name == name }
+
+          val quest = type.primaryConstructor!!.callBy(mapOf(
+            getParameter("id") to 0,
+            getParameter("user") to user,
+            getParameter("questIndex") to index,
+            getParameter("current") to 0,
+            getParameter("required") to 2,
+            getParameter("new") to true,
+            getParameter("completed") to false,
+            getParameter("rewards") to mutableListOf<ServerDailyQuestReward>()
+          ) + args.mapKeys { (name) -> getParameter(name) })
+          quest.rewards += listOf(
+            ServerDailyQuestReward(quest, 0, type = ServerDailyRewardType.Crystals, count = Random.nextInt(650, 1650)),
+            ServerDailyQuestReward(quest, 1, type = ServerDailyRewardType.Premium, count = Random.nextInt(1, 3))
+          )
+
+          entityManager.persist(quest)
+          quest.rewards.forEach { reward -> entityManager.persist(reward) }
+
+          user.dailyQuests.add(quest)
+        }
+
+        addQuest(0, DeliverFlagQuest::class)
+        addQuest(1, KillEnemyQuest::class, mapOf("mode" to BattleMode.Deathmatch))
+        addQuest(2, TakeBonusQuest::class, mapOf("bonus" to BonusType.Gold))
+
+        entityManager.transaction.commit()
+
+        logger.debug { "Created user: ${user.username}" }
+        logger.debug { "Permissions: ${user.permissions.values().joinToString(", ")}" }
+
+        hydrateUser(user)
+        user
+      } catch(error: Exception) {
+        if(entityManager.transaction.isActive) {
+          entityManager.transaction.rollback()
+        }
+        throw error
+      }
     }
-
-    addQuest(0, DeliverFlagQuest::class)
-    addQuest(1, KillEnemyQuest::class, mapOf("mode" to BattleMode.Deathmatch))
-    addQuest(2, TakeBonusQuest::class, mapOf("bonus" to BonusType.Gold))
-
-    entityManager.transaction.commit()
-
-    logger.debug { "Created user: ${user.username}" }
-    logger.debug { "Permissions: ${user.permissions.values().joinToString(", ")}" }
-
-    user
   }
 
   override suspend fun updateUser(user: User): Unit = withContext(Dispatchers.IO) {
-    val entityManager = entityManager
     logger.debug { "Updating user \"${user.username}\" (${user.id})..." }
-
-    entityManager.transaction.begin()
-    entityManager.merge(user)
-    entityManager.transaction.commit()
+    withEntityManager { entityManager ->
+      entityManager.transaction.begin()
+      try {
+        entityManager.merge(user)
+        entityManager.transaction.commit()
+      } catch(error: Exception) {
+        if(entityManager.transaction.isActive) {
+          entityManager.transaction.rollback()
+        }
+        throw error
+      }
+    }
   }
 }
 
@@ -243,6 +291,11 @@ class User(
 
   @OneToMany(targetEntity = ServerDailyQuest::class, mappedBy = "user")
   val dailyQuests: MutableList<ServerDailyQuest>,
+
+  @ElementCollection(fetch = FetchType.EAGER)
+  @CollectionTable(name = "user_owned_skins", joinColumns = [JoinColumn(name = "user_id")])
+  @Column(name = "skin_id", nullable = false, length = 64)
+  val ownedSkins: MutableSet<String> = mutableSetOf(),
 
   @Column(nullable = false, unique = true, length = 64) var hash: String,
 

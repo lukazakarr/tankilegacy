@@ -130,6 +130,7 @@ class BattleHandler : ICommandHandler, KoinComponent {
     val tank = player.tank ?: throw Exception("No Tank")
   }
 
+  // Self-destruct: client Muguv + InitSuicideModel = 5000ms
   @CommandHandler(CommandName.SelfDestruct)
   suspend fun selfDestruct(socket: UserSocket) {
     val player = socket.battlePlayer ?: throw Exception("No BattlePlayer")
@@ -137,29 +138,15 @@ class BattleHandler : ICommandHandler, KoinComponent {
 
     logger.debug { "Started self-destruct for ${socket.user!!.username}" }
 
-    if(tank.state != TankState.Active && tank.state != TankState.SemiActive) {
-      return
-    }
-    if(tank.selfDestructing) {
-      return
-    }
-
     if(player.battle.properties[BattleProperty.InstantSelfDestruct]) {
       tank.selfDestruct()
     } else {
-      // Client Muguv countdown is 5000ms. Kill must fire on player scope (tank scope is
-      // cancelled inside killSelf). Indicator stays until kill_tank/die arrives.
-      val delay = 5.seconds
       tank.selfDestructing = true
-      player.coroutineScope.launchDelayed(delay) {
-        val liveTank = player.tank ?: return@launchDelayed
-        if(!liveTank.selfDestructing) return@launchDelayed
-        if(liveTank.state != TankState.Active && liveTank.state != TankState.SemiActive) {
-          liveTank.selfDestructing = false
-          return@launchDelayed
-        }
-        liveTank.selfDestructing = false
-        liveTank.selfDestruct(silent = false)
+      // Must use player scope: killSelf cancels tank.coroutineScope and would abort the kill.
+      player.coroutineScope.launchDelayed(5.seconds) {
+        if(player.tank !== tank) return@launchDelayed
+        tank.selfDestructing = false
+        tank.selfDestruct()
       }
     }
   }
@@ -179,6 +166,16 @@ class BattleHandler : ICommandHandler, KoinComponent {
     delay(3000)
   }
 
+  /** Client leaves phantom after spawn invuln — must activate SemiActive tank. */
+  @CommandHandler(CommandName.ActivateTank)
+  suspend fun activateTank(socket: UserSocket) {
+    val player = socket.battlePlayer ?: return
+    val tank = player.tank ?: return
+    if(tank.state == TankState.SemiActive || tank.state == TankState.Active) {
+      tank.activate()
+    }
+  }
+
   @CommandHandler(CommandName.ExitFromBattle)
   suspend fun exitFromBattle(socket: UserSocket, destinationScreen: String) {
     val player = socket.battlePlayer ?: throw Exception("No BattlePlayer")
@@ -195,6 +192,7 @@ class BattleHandler : ICommandHandler, KoinComponent {
     player.deactivate(terminate = true)
     battle.players.remove(player)
 
+    battle.stopPickupSuppliesIfEmpty()
     battle.manageBattleDeletion(battle)
 
     Command(CommandName.UnloadBattle).send(socket)

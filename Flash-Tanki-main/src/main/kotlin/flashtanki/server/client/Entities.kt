@@ -203,11 +203,12 @@ data class InitMineModelSettings(
   @Json val activationTimeMsec: Int = 1000,
   @Json val farVisibilityRadius: Int = 10,
   @Json val nearVisibilityRadius: Int = 7,
-  @Json val impactForce: Int = 3,
+  // Global mine impulse; client scales by hull mass. 80% below prior 21 (~4).
+  @Json val impactForce: Int = 4,
   @Json val minDistanceFromBase: Int = 5,
   @Json val radius: Double = 0.5,
-  @Json val minDamage: Int = 120,
-  @Json val maxDamage: Int = 240,
+  @Json val minDamage: Int = 1200,
+  @Json val maxDamage: Int = 2400,
   @Json val resources: MineResourcesData = MineResourcesData()
 )
 
@@ -356,6 +357,26 @@ data class AddMineData(
   @Json val x: Double,
   @Json val y: Double,
   @Json val z: Double
+)
+
+data class AddSmokeData(
+  @Json val smokeId: String,
+  @Json val userId: String,
+  @Json val x: Double,
+  @Json val y: Double,
+  @Json val z: Double,
+  @Json val armed: Boolean = false
+)
+
+data class InitSmokeSupplyData(
+  @Json val count: Int,
+  @Json val cooldownMs: Int = 30000,
+  /** HD mine-style 3DS used as smoke grenade aim / pending model. */
+  @Json val modelResourceId: Int = 1500021
+)
+
+data class InitSmokesData(
+  @Json val smokes: List<AddSmokeData>
 )
 
 data class BuyItemResponseData(

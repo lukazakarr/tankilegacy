@@ -162,7 +162,7 @@
     },
     {
       "key": "GARAGE_INFO_PANEL_UPGRADE_BUTTON_INSUFFICIENT_RANK_LABEL_TEXT",
-      "value": "You need a rank to upgrade:"
+      "value": ""
     },
     {
       "key": "STRING_MAIN_PANEL_UPDATE_RANK_NOTICE",
@@ -777,11 +777,11 @@
 
     {
       "key": "GARAGE_UPGRADE_TEXT",
-      "value": "Improve"
+      "value": ""
     },
     {
       "key": "GARAGE_SPEED_UP_TEXT",
-      "value": "Speed up"
+      "value": ""
     },
     {
       "key": "GARAGE_DAMAGE_PROPERTY",
@@ -1097,7 +1097,7 @@
     },
     {
       "key": "GARAGE_CONFIRM_ALERT_UPGRADE_QEUSTION_TEXT",
-      "value": "Do you confirm the upgrade??"
+      "value": ""
     },
     {
       "key": "BATTLE_STAT_KILLS",
@@ -1361,7 +1361,7 @@
     },
     {
       "key": "GARAGE_INFO_PANEL_UPGRADE_BUTTON_COST_LABEL_TEXT",
-      "value": "Upgrade for %1"
+      "value": ""
     },
     {
       "key": "BATTLE_CRYSTAL_BOX_TEXT",
@@ -1461,7 +1461,7 @@
     },
     {
       "key": "BATTLE_UPGRADES_TEXT",
-      "value": "Upgrades"
+      "value": ""
     },
     {
       "key": "SETTINGS_SHOW_BATTLE_CHAT_CHECKBOX_LABEL_TEXT",
@@ -1905,7 +1905,7 @@
     },
     {
       "key": "GARAGE_INFO_PANEL_BUTTON_UPGRADE_TEXT",
-      "value": "Upgrade"
+      "value": ""
     },
     {
       "key": "FREE_BONUSES_WINDOW_BUTTON_CLOSE_TEXT",
@@ -1933,7 +1933,7 @@
     },
     {
       "key": "GARAGE_INFO_PANEL_UPGRADE_BUTTON_INSUFFICIENT_CRYSTALS_LABEL_TEXT",
-      "value": "Crystals are needed to upgrade: %1"
+      "value": ""
     },
     {
       "key": "CAPTCHA_INCORRECT",

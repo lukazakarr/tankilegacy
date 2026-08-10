@@ -266,6 +266,7 @@ class StoreHandler : ICommandHandler, KoinComponent {
       }
 
       val entityManager = HibernateUtils.createEntityManager()
+      var isNewLootbox = false
       try {
         entityManager.transaction.begin()
 
@@ -275,6 +276,7 @@ class StoreHandler : ICommandHandler, KoinComponent {
           supplyItem.count += count
           entityManager.merge(supplyItem)
         } else {
+          isNewLootbox = true
           val newItem = ServerGarageUserItemLootbox(user, "lootbox", count)
           user.items.add(newItem)
           entityManager.persist(newItem)
@@ -288,11 +290,18 @@ class StoreHandler : ICommandHandler, KoinComponent {
         entityManager.close()
       }
 
-      if(socket.screen == Screen.Garage) {
-        Command(CommandName.UnloadGarage).send(socket)
-
-        socket.loadGarageResources()
-        socket.initGarage()
+      // Avoid UnloadGarage/initGarage spam — rapid reloads crash Flash ("connection closed").
+      if (socket.screen == Screen.Garage) {
+        if (isNewLootbox) {
+          Command(CommandName.UnloadGarage).send(socket)
+          socket.loadGarageResources()
+          socket.initGarage()
+        } else {
+          Command(
+            CommandName.BuyItem,
+            BuyItemResponseData(itemId = "lootbox", count = count).toJson()
+          ).send(socket)
+        }
       }
 
       userRepository.updateUser(user)

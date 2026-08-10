@@ -9,7 +9,7 @@ class MineEffect(
 ) : TankEffect(
   tank,
   duration = null,
-  cooldown = 20.seconds
+  cooldown = 40.seconds
 ) {
   override val info: EffectInfo
     get() = EffectInfo(

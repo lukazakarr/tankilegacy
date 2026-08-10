@@ -8,15 +8,15 @@
   "visual": {
     "angleX": -0.85,
     "angleZ": 2.5,
-    "lightColor": 9606794,
-    "shadowColor": 6184798,
+    "lightColor": 8419955,
+    "shadowColor": 6184542,
     "fogAlpha": 0.25,
-    "fogColor": 15331327,
+    "fogColor": 15333375,
     "farLimit": 10000,
     "nearLimit": 5000,
     "gravity": 1000,
     "skyboxRevolutionSpeed": 0,
-    "ssaoColor": 2373833,
+    "ssaoColor": 2374217,
     "dustAlpha": 0.75,
     "dustDensity": 0.15,
     "dustFarDistance": 7000,
@@ -1568,7 +1568,7 @@
   "bonuses": [
     {
       "name": "free-bonus",
-      "free": true,
+      "free": false,
       "types": [
         "gold"
       ],
@@ -1599,7 +1599,7 @@
     },
     {
       "name": "free-bonus",
-      "free": true,
+      "free": false,
       "types": [
         "gold"
       ],
@@ -1723,7 +1723,7 @@
     },
     {
       "name": "free-bonus",
-      "free": true,
+      "free": false,
       "types": [
         "gold"
       ],
@@ -1754,41 +1754,9 @@
     },
     {
       "name": "free-bonus",
-      "free": true,
+      "free": false,
       "types": [
-        "crystal"
-      ],
-      "modes": [
-        "CP",
-        "CTF",
-        "TDM",
-        "DM"
-      ],
-      "parachute": true,
-      "position": {
-        "min": {
-          "x": -687.5,
-          "y": 2062.5,
-          "z": 1200
-        },
-        "max": {
-          "x": -187.5,
-          "y": 2562.5,
-          "z": 1500
-        }
-      },
-      "rotation": {
-        "x": 0,
-        "y": 0,
-        "z": 0
-      }
-    },
-    {
-      "name": "free-bonus",
-      "free": true,
-      "types": [
-        "gold",
-        "crystal"
+        "gold"
       ],
       "modes": [
         "CP",
@@ -1848,7 +1816,7 @@
     },
     {
       "name": "free-bonus",
-      "free": true,
+      "free": false,
       "types": [
         "gold"
       ],
@@ -1879,7 +1847,7 @@
     },
     {
       "name": "free-bonus",
-      "free": true,
+      "free": false,
       "types": [
         "gold"
       ],
@@ -2034,41 +2002,9 @@
     },
     {
       "name": "free-bonus",
-      "free": true,
+      "free": false,
       "types": [
-        "crystal"
-      ],
-      "modes": [
-        "CP",
-        "CTF",
-        "TDM",
-        "DM"
-      ],
-      "parachute": true,
-      "position": {
-        "min": {
-          "x": 1625,
-          "y": -1500,
-          "z": 1200
-        },
-        "max": {
-          "x": 2125,
-          "y": -1000,
-          "z": 1500
-        }
-      },
-      "rotation": {
-        "x": 0,
-        "y": 0,
-        "z": 0
-      }
-    },
-    {
-      "name": "free-bonus",
-      "free": true,
-      "types": [
-        "gold",
-        "crystal"
+        "gold"
       ],
       "modes": [
         "CP",

@@ -22,7 +22,7 @@ import flashtanki.server.math.Vector3
 import org.koin.core.component.KoinComponent
 
 class BattleContainerBonus(battle: Battle, id: Int, position: Vector3, rotation: Quaternion, bonusPoint: ServerMapBonusPoint, siren:String="Container will be dropped soon") :
-  BattleBonus(battle, id, position, rotation), KoinComponent {
+  BattleBonus(battle, id, position, rotation, lifetime = 10.minutes), KoinComponent {
   override val type: BonusType = BonusType.Container
   override val spawnHeightOffset: Double = 400.0 * 1.3
   val goldBoxSiren: String = siren
@@ -32,24 +32,30 @@ class BattleContainerBonus(battle: Battle, id: Int, position: Vector3, rotation:
   override suspend fun spawn() {
     // Optional 4th arg is text color (client patched); gold keeps default orange.
     Command(CommandName.SpawnGold, goldBoxSiren, 490113.toString(), "5899260").sendTo(battle)
-	Command(CommandName.AddOneGoldRegion, position.x.toString(), position.y.toString(), position.z.toString(), id.toString()).sendTo(battle)
+    val regionZ = position.z + 500.0
+    Command(
+      CommandName.AddOneGoldRegion,
+      position.x.toString(),
+      position.y.toString(),
+      regionZ.toString(),
+      id.toString()
+    ).sendTo(battle)
     battle.droppedGoldIds.add(id.toString())
     val spawnBonusJob = battle.coroutineScope.launchDelayed(30.seconds) {
-        super.spawn()
-	}
+      super.spawn()
+    }
     battle.goldBoxesIntervals.add(spawnBonusJob)
+  }
+
+  override suspend fun onExpired() {
+    releaseGoldDropPoint()
   }
 
   override suspend fun activate(tank: BattleTank) {
     // Visual commands first; bonus_taken (from BonusProcessor) plays pickup animation.
     Command(CommandName.RemoveOneGoldRegion, id.toString()).sendTo(battle)
     Command(CommandName.TakeGold, tank.id, "false").sendTo(battle)
-    battle.droppedGoldIds.remove(id.toString())
-	battle.droppedGoldBoxes.remove(bonusPoint)
-    if (battle.unusedGoldBoxes.isNotEmpty()) {
-      battle.spawnGoldBonus()
-      battle.unusedGoldBoxes.removeAt(0)
-    }
+    releaseGoldDropPoint()
 
     try {
       val user = tank.player.user
@@ -80,5 +86,12 @@ class BattleContainerBonus(battle: Battle, id: Int, position: Vector3, rotation:
     } catch (_: Exception) {
       // Keep battle playable even if lootbox inventory update fails.
     }
+  }
+
+  private suspend fun releaseGoldDropPoint() {
+    Command(CommandName.RemoveOneGoldRegion, id.toString()).sendTo(battle)
+    battle.droppedGoldIds.remove(id.toString())
+    battle.droppedGoldBoxes.remove(bonusPoint)
+    battle.trySpawnQueuedGoldDrop()
   }
 }

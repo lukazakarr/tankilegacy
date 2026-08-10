@@ -64,9 +64,6 @@ class GarageHandler : ICommandHandler, KoinComponent {
       return
     }
 
-    val entityManager = HibernateUtils.createEntityManager()
-    entityManager.transaction.begin()
-
     when(currentItem) {
       is ServerGarageUserItemWeapon -> user.equipment.weapon = currentItem
       is ServerGarageUserItemHull   -> user.equipment.hull = currentItem
@@ -79,15 +76,27 @@ class GarageHandler : ICommandHandler, KoinComponent {
       }
     }
 
-    withContext(Dispatchers.IO) {
-      entityManager
-        .createQuery("UPDATE User SET equipment = :equipment WHERE id = :id")
-        .setParameter("equipment", user.equipment)
-        .setParameter("id", user.id)
-        .executeUpdate()
+    val entityManager = HibernateUtils.createEntityManager()
+    try {
+      entityManager.transaction.begin()
+      withContext(Dispatchers.IO) {
+        entityManager
+          .createQuery("UPDATE User SET equipment = :equipment WHERE id = :id")
+          .setParameter("equipment", user.equipment)
+          .setParameter("id", user.id)
+          .executeUpdate()
+      }
+      entityManager.transaction.commit()
+    } catch(error: Exception) {
+      if(entityManager.transaction.isActive) {
+        entityManager.transaction.rollback()
+      }
+      throw error
+    } finally {
+      if(entityManager.isOpen) {
+        entityManager.close()
+      }
     }
-    entityManager.transaction.commit()
-    entityManager.close()
 
     val player = socket.battlePlayer
     if(player != null) {
@@ -160,11 +169,11 @@ class GarageHandler : ICommandHandler, KoinComponent {
   suspend fun purchasePresent(socket: UserSocket, nameTo: String, idPres: String, text: String) {
      val player = if(nameTo != null) socketServer.players.find { it.user?.username == nameTo } else socket
      val user = userRepository.getUser(nameTo) ?: return
-     val entityManager = HibernateUtils.createEntityManager()
      if (player?.screen != Screen.Battle) {
        Command(CommandName.ShowPresentsAlert).send(player ?: socket)
      }
     user.items += listOf(ServerGarageUserItemPresent(user, idPres))
+    userRepository.updateUser(user)
   }
 
   @CommandHandler(CommandName.OpenLootboxServer)
@@ -194,12 +203,9 @@ class GarageHandler : ICommandHandler, KoinComponent {
     val rewards = LootboxPrizeService().getRandomReward(socket, count)
     Command(CommandName.OpenLootboxClient, rewards.toJson()).send(socket)
 
-    // Refresh garage inventory after the open animation payload is sent.
-    // Skip loadGarageResources — resources are already loaded in the garage screen.
-    if(socket.screen == Screen.Garage) {
-      Command(CommandName.UnloadGarage).send(socket)
-      socket.initGarage()
-    }
+    // Do NOT UnloadGarage here — it tears down the garage mid-animation and can
+    // leave the client stuck. Inventory is reloaded next time the player opens garage.
+    socket.updateCrystals()
   }
   
   @CommandHandler(CommandName.SetShowGoldAuthor)
@@ -245,6 +251,44 @@ class GarageHandler : ICommandHandler, KoinComponent {
       return false
     }
 
+    // XT skin purchase must run before market id parsing (smoky_xt -> parent smoky)
+    if(!fromKit && rawItem.endsWith("_xt")) {
+      val parentId = rawItem.removeSuffix("_xt")
+      val parentItem = user.items.firstOrNull { it.marketItem.id == parentId } as? ServerGarageUserItemWithModification
+      if(parentItem == null || (!parentItem.xtUnlocked && !MicroUpgrades.isFullyUpgraded(parentItem))) {
+        logger.debug { "XT skin $rawItem locked until micro-upgrades complete" }
+        return false
+      }
+      if(user.ownedSkins.contains(rawItem)) return false
+      val entityManagerXt = HibernateUtils.createEntityManager()
+      try {
+        entityManagerXt.transaction.begin()
+        val xtPrice = 5000
+        if(user.crystals < xtPrice) {
+          entityManagerXt.transaction.rollback()
+          return false
+        }
+        user.crystals -= xtPrice
+        user.ownedSkins.add(rawItem)
+        entityManagerXt.merge(user)
+        entityManagerXt.transaction.commit()
+        userRepository.updateUser(user)
+        Command(CommandName.BuyItem, BuyItemResponseData(itemId = rawItem, count = 1).toJson()).send(socket)
+        socket.updateCrystals()
+        if(socket.screen == Screen.Garage) {
+          Command(CommandName.UnloadGarage).send(socket)
+          socket.initGarage()
+        }
+        return true
+      } catch(error: Exception) {
+        if(entityManagerXt.transaction.isActive) entityManagerXt.transaction.rollback()
+        logger.error(error) { "XT purchase failed for $rawItem" }
+        return false
+      } finally {
+        if(entityManagerXt.isOpen) entityManagerXt.close()
+      }
+    }
+
     val entityManager = HibernateUtils.createEntityManager()
     entityManager.transaction.begin()
 
@@ -255,6 +299,7 @@ class GarageHandler : ICommandHandler, KoinComponent {
     var currentItem = user.items.firstOrNull { userItem -> userItem.marketItem.id == item }
 
     var isNewItem = false
+    var didPurchase = false
     var addedItem: ServerGarageUserItem? = null
 
     try {
@@ -273,6 +318,7 @@ class GarageHandler : ICommandHandler, KoinComponent {
             }
 
             logger.debug { "Bought weapon ${marketItem.id} (fromKit=$fromKit, $price crystals)" }
+            didPurchase = true
           }
         }
 
@@ -290,6 +336,7 @@ class GarageHandler : ICommandHandler, KoinComponent {
             }
 
             logger.debug { "Bought hull ${marketItem.id} (fromKit=$fromKit, $price crystals)" }
+            didPurchase = true
           }
         }
 
@@ -307,6 +354,7 @@ class GarageHandler : ICommandHandler, KoinComponent {
             }
 
             logger.debug { "Bought paint ${marketItem.id} (fromKit=$fromKit, $price crystals)" }
+            didPurchase = true
           }
         }
 
@@ -324,6 +372,7 @@ class GarageHandler : ICommandHandler, KoinComponent {
             }
 
             logger.debug { "Bought resist ${marketItem.id} (fromKit=$fromKit, $price crystals)" }
+            didPurchase = true
           }
         }
 
@@ -339,6 +388,7 @@ class GarageHandler : ICommandHandler, KoinComponent {
               socket.updateScore()
 
               logger.debug { "Bought ${marketItem.id} (count: $count, ${count * 1000} XP, fromKit=$fromKit)" }
+              didPurchase = true
             }
 
             else          -> {
@@ -382,6 +432,7 @@ class GarageHandler : ICommandHandler, KoinComponent {
               }
 
               logger.debug { "Bought supply ${marketItem.id} (count: $count, fromKit=$fromKit)" }
+              didPurchase = true
             }
           }
         }
@@ -400,15 +451,19 @@ class GarageHandler : ICommandHandler, KoinComponent {
         entityManager.persist(currentItem)
       }
 
+      // XT skin purchase handled at start of tryBuyItemInternal
+
       if(!isNewItem && currentItem is ServerGarageUserItemWithModification) {
+        // Classic M0→M1→M2→M3. Prefer shop target mod; if client re-sends the
+        // already-owned mod id (common after a stale garage UI), buy next M.
         val targetMod = when {
           fromKit && modIndex >= 0 -> modIndex.coerceAtMost(3)
+          modIndex > currentItem.modificationIndex -> modIndex.coerceAtMost(3)
           currentItem.modificationIndex < 3 -> currentItem.modificationIndex + 1
           else -> currentItem.modificationIndex
         }
         if(targetMod > currentItem.modificationIndex) {
           val oldModification = currentItem.modificationIndex
-          // Charge the price of the next modification before applying it
           val prevMod = currentItem.modificationIndex
           currentItem.modificationIndex = prevMod + 1
           val price = currentItem.modification.price
@@ -418,10 +473,19 @@ class GarageHandler : ICommandHandler, KoinComponent {
             return false
           }
           currentItem.modificationIndex = targetMod
+          currentItem.microUpgradeLevelsJson = null
+          currentItem.xtUnlocked = false
           entityManager.merge(currentItem)
+          didPurchase = true
 
           logger.debug { "Upgraded ${marketItem.id} modification: M${oldModification} -> M${currentItem.modificationIndex} (fromKit=$fromKit)" }
         }
+      }
+
+      if(!didPurchase) {
+        abortPurchase(entityManager, user, null)
+        logger.debug { "No-op purchase for $rawItem (already owned / maxed)" }
+        return false
       }
 
       entityManager.transaction.commit()
@@ -441,7 +505,7 @@ class GarageHandler : ICommandHandler, KoinComponent {
         socket.updateCrystals()
 
         try {
-          tryMountItem(socket, rawItem)
+          tryMountItem(socket, currentItem?.mountName ?: rawItem)
         } catch(error: Exception) {
           logger.warn(error) { "Mount after buy failed for ${marketItem.id}" }
         }
@@ -457,6 +521,13 @@ class GarageHandler : ICommandHandler, KoinComponent {
         entityManager.close()
       }
     }
+  }
+
+  @CommandHandler(CommandName.TryUpgradeProperty)
+  suspend fun tryUpgradeProperty(socket: UserSocket, itemId: String, property: String) {
+    // Micro-upgrades permanently removed — reject all upgrade purchase/calc hooks.
+    logger.debug { "Rejected try_upgrade_property for $itemId/$property (MU disabled)" }
+    Command(CommandName.ShowAlert, "Micro-upgrades have been removed. Buy the next modification instead.").send(socket)
   }
 
   /*

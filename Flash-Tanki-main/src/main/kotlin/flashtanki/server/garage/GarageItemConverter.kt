@@ -3,8 +3,18 @@ package flashtanki.server.garage
 import flashtanki.server.client.SocketLocale
 
 interface IGarageItemConverter {
-  fun toClientWeapon(item: ServerGarageItemWeapon, locale: SocketLocale): List<GarageItem>
-  fun toClientHull(item: ServerGarageItemHull, locale: SocketLocale): List<GarageItem>
+  fun toClientWeapon(
+    item: ServerGarageItemWeapon,
+    locale: SocketLocale,
+    ownedSkins: Set<String> = emptySet(),
+    userItem: ServerGarageUserItemWithModification? = null
+  ): List<GarageItem>
+  fun toClientHull(
+    item: ServerGarageItemHull,
+    locale: SocketLocale,
+    ownedSkins: Set<String> = emptySet(),
+    userItem: ServerGarageUserItemWithModification? = null
+  ): List<GarageItem>
   fun toClientPaint(item: ServerGarageItemPaint, locale: SocketLocale): GarageItem
   fun toClientResistance(item: ServerGarageItemResistance, locale: SocketLocale): GarageItem
   fun toClientSupply(item: ServerGarageItemSupply, userItem: ServerGarageUserItemSupply?, locale: SocketLocale): GarageItem
@@ -25,19 +35,28 @@ class GarageItemConverter : IGarageItemConverter {
     }
   }
 
-  private fun toClientSkins(locale: SocketLocale, skins: List<ServerUserItemSkin>): List<GarageItemSkin> {
-    return skins.map { skin ->
-      GarageItemSkin(
-        previewResourceId = skin.previewResourceId,
-        id = skin.id,
-        name = skin.name.get(locale),
-        description = skin.description.get(locale),
-        isMounted = skin.isMounted
-      )
-    }
+  private fun toClientSkins(locale: SocketLocale, skins: List<ServerUserItemSkin>, ownedSkins: Set<String>): List<GarageItemSkin> {
+    return skins
+      .filter { skin -> ownedSkins.contains(skin.id) }
+      .map { skin ->
+        GarageItemSkin(
+          previewResourceId = skin.previewResourceId,
+          id = skin.id,
+          name = skin.name.get(locale),
+          description = skin.description.get(locale),
+          isMounted = skin.isMounted
+        )
+      }
   }
 
-  override fun toClientWeapon(item: ServerGarageItemWeapon, locale: SocketLocale): List<GarageItem> {
+  override fun toClientWeapon(
+    item: ServerGarageItemWeapon,
+    locale: SocketLocale,
+    ownedSkins: Set<String>,
+    userItem: ServerGarageUserItemWithModification?
+  ): List<GarageItem> {
+    // Keep garage JSON identical to pre-micro-upgrade format.
+    // Extra/unknown property keys crash the Flash info panel (Error #1034).
     return item.modifications.map { (index, modification) ->
       val nextModification = item.modifications.getOrDefault(index + 1, null)
 
@@ -69,7 +88,7 @@ class GarageItemConverter : IGarageItemConverter {
 
         properties = toClientProperties(modification.properties),
 
-        skins = toClientSkins(locale, item.skins),
+        skins = toClientSkins(locale, item.skins, ownedSkins),
 
         modificationID = index,
         object3ds = modification.object3ds,
@@ -84,7 +103,12 @@ class GarageItemConverter : IGarageItemConverter {
     }
   }
 
-  override fun toClientHull(item: ServerGarageItemHull, locale: SocketLocale): List<GarageItem> {
+  override fun toClientHull(
+    item: ServerGarageItemHull,
+    locale: SocketLocale,
+    ownedSkins: Set<String>,
+    userItem: ServerGarageUserItemWithModification?
+  ): List<GarageItem> {
     return item.modifications.map { (index, modification) ->
       val nextModification = item.modifications.getOrDefault(index + 1, null)
 
@@ -116,7 +140,7 @@ class GarageItemConverter : IGarageItemConverter {
 
         properties = toClientProperties(modification.properties),
 
-        skins = toClientSkins(locale, item.skins),
+        skins = toClientSkins(locale, item.skins, ownedSkins),
 
         modificationID = index,
         object3ds = modification.object3ds,
@@ -165,7 +189,9 @@ class GarageItemConverter : IGarageItemConverter {
       modificationID = null,
       object3ds = null,
 
-      coloring = item.coloring,
+      // coloring must stay ImageResource; animatedColoring is MultiframeImageResource.
+      // Sending multiframe id as coloring causes Flash Error #1034.
+      coloring = item.coloring ?: 976299,
       animatedColoring = item.animatedColoring,
 
       count = null,

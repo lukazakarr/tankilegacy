@@ -179,6 +179,11 @@ class BattlePlayer(
             lighting = BonusLightingData(color = 0x5A03FC),
             id = "container",
             resourceId = 170007
+          ),
+          BonusData(
+            lighting = BonusLightingData(color = 0x4A4A4A),
+            id = "mine",
+            resourceId = 170012
           )
         )
       ).toJson()
@@ -211,6 +216,8 @@ class BattlePlayer(
 
   suspend fun initLocal() {
     if(!isSpectator) {
+      // Client Muguv / Qohygyd suicide countdown = 5s
+      Command(CommandName.InitSuicideModel, 5000.toString()).send(socket)
       Command(CommandName.InitStatisticsModel, battle.title).send(socket)
     }
     battle.modeHandler.initModeModel(this)
@@ -265,42 +272,42 @@ class BattlePlayer(
               id = "health",
               count = user.items.singleOrNullOf<ServerGarageUserItem, ServerGarageUserItemSupply> { it.id.itemName == "health" }?.count ?: 0,
               slotId = 1,
-              itemEffectTime = 20,
+              itemEffectTime = 40,
               itemRestSec = 20
             ),
             InventoryItemData(
               id = "armor",
               count = user.items.singleOrNullOf<ServerGarageUserItem, ServerGarageUserItemSupply> { it.id.itemName == "armor" }?.count ?: 0,
               slotId = 2,
-              itemEffectTime = 55,
+              itemEffectTime = 40,
               itemRestSec = 20
             ),
             InventoryItemData(
               id = "double_damage",
               count = user.items.singleOrNullOf<ServerGarageUserItem, ServerGarageUserItemSupply> { it.id.itemName == "double_damage" }?.count ?: 0,
               slotId = 3,
-              itemEffectTime = 55,
+              itemEffectTime = 40,
               itemRestSec = 20
             ),
             InventoryItemData(
               id = "n2o",
               count = user.items.singleOrNullOf<ServerGarageUserItem, ServerGarageUserItemSupply> { it.id.itemName == "n2o" }?.count ?: 0,
               slotId = 4,
-              itemEffectTime = 55,
+              itemEffectTime = 40,
               itemRestSec = 20
             ),
             InventoryItemData(
               id = "mine",
               count = user.items.singleOrNullOf<ServerGarageUserItem, ServerGarageUserItemSupply> { it.id.itemName == "mine" }?.count ?: 0,
               slotId = 5,
-              itemEffectTime = 20,
-              itemRestSec = 20
+              itemEffectTime = 1,
+              itemRestSec = 40
             ),
 			InventoryItemData(
               id = "gold",
               count = user.items.singleOrNullOf<ServerGarageUserItem, ServerGarageUserItemSupply> { it.id.itemName == "gold" }?.count ?: 0,
               slotId = 6,
-              itemEffectTime = 1,
+              itemEffectTime = 0,
               itemRestSec = 5
             )
           )
@@ -314,6 +321,7 @@ class BattlePlayer(
         mines = battle.mineProcessor.mines.values.map(BattleMine::toAddMine)
       ).toJson()
     ).send(socket)
+
     isActive = true
     // Init self tank to another players
     if(!isSpectator) {
@@ -416,14 +424,13 @@ class BattlePlayer(
     }
   }
 
-  suspend fun changeEquipment(silent: Boolean=false) {
+  // Classic Assasans / pickup equipment change
+  suspend fun changeEquipment() {
     val tank = tank ?: throw Exception("No Tank")
 
     Command(CommandName.BattlePlayerRemove, user.username).sendTo(battle)
     tank.initSelf()
-    if (!silent) {
-      Command(CommandName.EquipmentChanged, user.username).sendTo(battle)
-    }
+    Command(CommandName.EquipmentChanged, user.username).sendTo(battle)
   }
 
   suspend fun createTank(): BattleTank {
@@ -440,7 +447,6 @@ class BattlePlayer(
       weapon = when(user.equipment.weapon.id.itemName) {
         "railgun"               -> RailgunWeaponHandler(this, user.equipment.weapon)
         "railgun_xt"            -> Railgun_XTWeaponHandler(this, user.equipment.weapon)
-        "railgun_terminator"    -> Railgun_TERMINATORWeaponHandler(this, user.equipment.weapon)
         "thunder"               -> ThunderWeaponHandler(this, user.equipment.weapon)
         "isida"                 -> IsidaWeaponHandler(this, user.equipment.weapon)
         "smoky"                 -> SmokyWeaponHandler(this, user.equipment.weapon)
@@ -491,6 +497,20 @@ class BattlePlayer(
    * Client Nava/Pipujic often never sends readyToSpawn/readyToPlace after SD/rearm kill.
    * Drive the respawn pipeline from the server as a reliable backup.
    */
+  /** Clear spawn flags / mark tank dead so rematch can recreate. */
+  fun resetSpawnStateForRematch() {
+    awaitingClientPlace = false
+    preparedSpawnPosition = null
+    preparedSpawnOrientation = null
+    tank?.let { t ->
+      t.selfDestructing = false
+      t.effects.clear()
+      t.supplySystem.reset()
+      t.smokeReadyAt = null
+      t.state = TankState.Dead
+    }
+  }
+
   @OptIn(ExperimentalTime::class)
   fun scheduleRespawnAfterDeath() {
     coroutineScope.launch {
@@ -507,9 +527,23 @@ class BattlePlayer(
         delay(3500.milliseconds)
         if(!awaitingClientPlace) return@launch
         val current = tank ?: return@launch
-        if(current.state == TankState.Active || current.state == TankState.SemiActive) {
-          awaitingClientPlace = false
-          return@launch
+        when(current.state) {
+          TankState.Active -> {
+            awaitingClientPlace = false
+            return@launch
+          }
+          TankState.SemiActive -> {
+            awaitingClientPlace = false
+            logger.warn { "Retrying activate for phantom tank ${user.username}" }
+            current.activate()
+            delay(1.seconds)
+            if(tank?.state == TankState.SemiActive) {
+              logger.warn { "Phantom persist — recreating tank for ${user.username}" }
+              placeTank(forceRecreate = true)
+            }
+            return@launch
+          }
+          else -> Unit
         }
 
         logger.warn { "Forcing tank place for ${user.username} (client readyToPlace missing)" }
@@ -521,14 +555,24 @@ class BattlePlayer(
     }
   }
 
+  /**
+   * @param forceRecreate always create+spawn (map rematch / stuck phantom recovery).
+   */
   @OptIn(ExperimentalTime::class)
-  suspend fun placeTank() {
+  suspend fun placeTank(forceRecreate: Boolean = false) {
     var spawned: BattleTank? = null
+    var phantomToActivate: BattleTank? = null
     placeMutex.withLock {
       awaitingClientPlace = false
       val old = tank ?: return@withLock
-      if(old.state == TankState.Active || old.state == TankState.SemiActive) {
-        return@withLock
+      if(!forceRecreate) {
+        if(old.state == TankState.Active) {
+          return@withLock
+        }
+        if(old.state == TankState.SemiActive) {
+          phantomToActivate = old
+          return@withLock
+        }
       }
 
       // Always use the pose from PrepareToSpawn. Reading tank.position after a
@@ -552,9 +596,25 @@ class BattlePlayer(
       spawned = newTank
     }
 
+    phantomToActivate?.let { phantom ->
+      phantom.activate()
+      delay(1.seconds)
+      if(tank === phantom && phantom.state == TankState.SemiActive) {
+        logger.warn { "Activate failed — recreating phantom ${user.username}" }
+        placeTank(forceRecreate = true)
+      }
+      return
+    }
+
     val placed = spawned ?: return
     delay(1.seconds)
     if(tank === placed && placed.state == TankState.SemiActive) {
+      placed.activate()
+    }
+    // Second chance if first activate_tank was dropped/missed.
+    delay(2.seconds)
+    if(tank === placed && placed.state == TankState.SemiActive) {
+      logger.warn { "Second activate retry for ${user.username}" }
       placed.activate()
     }
   }

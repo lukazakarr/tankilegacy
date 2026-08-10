@@ -8,7 +8,7 @@ class DoubleDamageEffect(
   val multiplier: Double = 2.0
 ) : TankEffect(
   tank,
-  duration = 55.seconds,
+  duration = 40.seconds,
   cooldown = 20.seconds
 ) {
   override val info: EffectInfo

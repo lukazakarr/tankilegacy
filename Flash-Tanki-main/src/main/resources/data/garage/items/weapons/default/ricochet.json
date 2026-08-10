@@ -539,7 +539,7 @@
     "3": {
       "previewResourceId": 9711,
       "object3ds": 482110,
-      "rank": 28,
+      "rank": 27,
       "price": 290000,
       "properties": [
         {
@@ -603,7 +603,7 @@
         "turretRotationSpeed": 2.4399702942880728,
         "turretTurnAcceleration": 2.3701571242083,
         "impactForce": 2.4,
-        "kickback": 2.0
+        "kickback": 2
       },
       "visual": {
         "$type": "ricochet",
@@ -712,5 +712,5 @@
       }
     }
   },
-  "skins":[]
+  "skins": []
 }

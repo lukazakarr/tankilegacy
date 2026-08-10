@@ -336,5 +336,13 @@
       "id": 521113,
       "version": 2
     }
+  },
+  "Storm": {
+    "top": { "id": 910001, "version": 2 },
+    "front": { "id": 910002, "version": 2 },
+    "back": { "id": 910003, "version": 2 },
+    "bottom": { "id": 910004, "version": 2 },
+    "left": { "id": 910005, "version": 2 },
+    "right": { "id": 910006, "version": 2 }
   }
 }

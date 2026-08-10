@@ -211,7 +211,7 @@
         },
         {
           "property": "WEAPON_WEAKENING_COEFF",
-          "value": 56.90
+          "value": 56.9
         }
       ],
       "damage": {
@@ -500,7 +500,7 @@
     "3": {
       "previewResourceId": 387778,
       "object3ds": 839339,
-      "rank": 25,
+      "rank": 27,
       "price": 230000,
       "properties": [
         {
@@ -535,7 +535,7 @@
         },
         {
           "property": "WEAPON_WEAKENING_COEFF",
-          "value": 100.00
+          "value": 100
         }
       ],
       "damage": {
@@ -548,8 +548,8 @@
       "physics": {
         "turretRotationSpeed": 1.6999506914424771,
         "turretTurnAcceleration": 1.7599900177110819,
-        "impactForce": 7.0,
-        "kickback": 3.0
+        "impactForce": 7,
+        "kickback": 3
       },
       "visual": {
         "$type": "railgun",
@@ -660,19 +660,19 @@
       }
     }
   },
-  "skins":[
-     {
-		 "previewResourceId":1500016,
-		 "id":"railgun_xt",
-         "name": {
-            "en": "Railgun XT",
-            "ru": "Рельса XT"
-         },
-		 "description":{
-           "en": "The unique Railgun XT is notable because of its side pattern styled after an eagle's head, with a very distinctive predatory beak.",
-           "ru": "Уникальная Рельса XT примечательна боковым рисунком, стилизованным под голову орла с характерными хищными очертаниями клюва."
-         },
-		 "isMounted":true
-     }	 
+  "skins": [
+    {
+      "previewResourceId": 1500016,
+      "id": "railgun_xt",
+      "name": {
+        "en": "Railgun XT",
+        "ru": "Рельса XT"
+      },
+      "description": {
+        "en": "The unique Railgun XT is notable because of its side pattern styled after an eagle's head, with a very distinctive predatory beak.",
+        "ru": "Уникальная Рельса XT примечательна боковым рисунком, стилизованным под голову орла с характерными хищными очертаниями клюва."
+      },
+      "isMounted": true
+    }
   ]
 }

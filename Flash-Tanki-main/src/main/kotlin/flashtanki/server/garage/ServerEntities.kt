@@ -431,6 +431,13 @@ abstract class ServerGarageUserItemWithModification(
 ) : ServerGarageUserItem(user, id) {
   abstract val modification: ServerGarageItemModification
 
+  /** JSON map of property name -> micro-upgrade level (0..MAX_STEPS). */
+  @Column(name = "micro_upgrade_levels", length = 2048, nullable = true)
+  var microUpgradeLevelsJson: String? = null
+
+  @Column(name = "xt_unlocked", nullable = false, columnDefinition = "boolean not null default false")
+  var xtUnlocked: Boolean = false
+
   override val mountName: String
     get() = "${marketItem.id}_m${modificationIndex}"
 }

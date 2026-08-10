@@ -16,15 +16,15 @@
       "object3ds": 819540,
       "rank": 5,
       "price": 300,
-      "maxHealth": 2000,
+      "maxHealth": 1350,
       "properties": [
         {
           "property": "HULL_ARMOR",
-          "value": 2000
+          "value": 1350
         },
         {
           "property": "HULL_SPEED",
-          "value": 5.30
+          "value": 5.3
         },
         {
           "property": "HULL_TURN_SPEED",
@@ -62,15 +62,15 @@
       "object3ds": 385322,
       "rank": 10,
       "price": 12100,
-      "maxHealth": 2411,
+      "maxHealth": 1896,
       "properties": [
         {
           "property": "HULL_ARMOR",
-          "value": 2411
+          "value": 1896
         },
         {
           "property": "HULL_SPEED",
-          "value": 5.50
+          "value": 5.5
         },
         {
           "property": "HULL_TURN_SPEED",
@@ -108,15 +108,15 @@
       "object3ds": 175994,
       "rank": 17,
       "price": 70500,
-      "maxHealth": 3235,
+      "maxHealth": 2987,
       "properties": [
         {
           "property": "HULL_ARMOR",
-          "value": 3235
+          "value": 2987
         },
         {
           "property": "HULL_SPEED",
-          "value": 5.80
+          "value": 5.8
         },
         {
           "property": "HULL_TURN_SPEED",
@@ -152,17 +152,17 @@
     "3": {
       "previewResourceId": 185908,
       "object3ds": 142350,
-      "rank": 25,
+      "rank": 27,
       "price": 210000,
-      "maxHealth": 3529,
+      "maxHealth": 3376,
       "properties": [
         {
           "property": "HULL_ARMOR",
-          "value": 3529
+          "value": 3376
         },
         {
           "property": "HULL_SPEED",
-          "value": 6.00
+          "value": 6
         },
         {
           "property": "HULL_TURN_SPEED",
@@ -196,5 +196,5 @@
       }
     }
   },
-  "skins":[]
+  "skins": []
 }

@@ -19,6 +19,7 @@ import flashtanki.server.ServerMapInfo
 import flashtanki.server.ServerMapBonusPoint
 import flashtanki.server.battles.bonus.*
 import flashtanki.server.battles.map.IMapRegistry
+import flashtanki.server.battles.weather.StormLightningProcessor
 import flashtanki.server.client.UserSocket
 import flashtanki.server.client.SocketLocale
 import flashtanki.server.battles.mode.*
@@ -99,6 +100,12 @@ fun List<BattlePlayer>.spectators() = filter { player -> player.isSpectator }
 fun List<BattlePlayer>.ready() = filter { player -> player.ready }
 fun List<BattlePlayer>.exclude(player: BattlePlayer) = filter { it != player }
 
+data class PendingGoldDrop(
+  val siren: String = "",
+  val withoutContainers: Boolean = true,
+  val forceContainer: Boolean? = null
+)
+
 class Battle(
   coroutineContext: CoroutineContext,
   val id: String,
@@ -135,7 +142,8 @@ class Battle(
 
   val droppedGoldBoxes = mutableListOf<ServerMapBonusPoint>()
   val droppedGoldIds = mutableListOf<String>()
-  val unusedGoldBoxes = mutableListOf<Int>()
+  /** Queued gold/container drops waiting for a free dropzone. */
+  val pendingGoldDrops = mutableListOf<PendingGoldDrop>()
   val goldBoxesIntervals = mutableListOf<Job>()
 
   val properties: BattleProperties = BattleProperties()
@@ -144,7 +152,10 @@ class Battle(
 
   val damageProcessor = DamageProcessor(this)
   val bonusProcessor = BonusProcessor(this)
+  val pickupSupplies = PickupSuppliesSystem(this)
   val mineProcessor = MineProcessor(this)
+  val smokeProcessor = SmokeProcessor(this)
+  val stormLightning = StormLightningProcessor(this)
   val fundProcessor = FundProcessor(this)
 
   var startTime: Instant? = Clock.System.now()
@@ -176,6 +187,8 @@ class Battle(
         battle.players.clear()
         battle.bonusProcessor.bonuses.clear()
         battle.mineProcessor.mines.clear()
+        battle.smokeProcessor.smokes.clear()
+        battle.stormLightning.stop()
 
         restartJob?.cancel()
 
@@ -186,13 +199,50 @@ class Battle(
     logger.debug("Battle observer set up for battle ${battle.id}")
   }
 
+  /**
+   * Start (or restart) free supply drop cycle. Safe to call on every join —
+   * only the first active user arms a fresh 25s timer; later joins keep the
+   * existing cycle so mid-battle crates are not wiped.
+   */
   suspend fun manageBattleBonuses(battle: Battle) {
-    if (battle.properties[BattleProperty.WithoutBonuses]) return
+    if (battle.properties[BattleProperty.WithoutBonuses]) {
+      battle.pickupSupplies.cancel()
+      return
+    }
 
     bonusJob?.cancel()
+    battle.pickupSupplies.cancel()
     bonusJob = battle.coroutineScope.launch {
-      spawnBonuses()
+      try {
+        battle.pickupSupplies.start()
+      } catch(error: CancellationException) {
+        throw error
+      } catch(error: Exception) {
+        logger.error(error) { "Pickup supplies loop crashed in battle $id" }
+      }
     }
+  }
+
+  /** Arm drops when the first real player enters; no-op if already running with players. */
+  suspend fun ensurePickupSuppliesForJoin() {
+    if (properties[BattleProperty.WithoutBonuses]) return
+    val users = players.users()
+    if (users.size != 1) return
+    manageBattleBonuses(this)
+  }
+
+  /** Stop and clear supply crates when the last user leaves (keeps gold/container). */
+  suspend fun stopPickupSuppliesIfEmpty() {
+    if (players.users().isNotEmpty()) return
+    pickupSupplies.cancel()
+    bonusJob?.cancel()
+    bonusJob = null
+    pickupSupplies.clearSupplyBoxes()
+  }
+
+  /** Start/restart storm lightning on rain/STORM maps only. Sibling to bonuses — never cancels them. */
+  fun manageStormLightning() {
+    stormLightning.start()
   }
 
   /**
@@ -232,7 +282,7 @@ class Battle(
           CommandName.AddOneGoldRegion,
           x.toString(),
           y.toString(),
-          z.toString(),
+          (z + 500.0).toString(),
           droppedGoldIds[idx]
         ).send(socket)
       }
@@ -242,6 +292,8 @@ class Battle(
   suspend fun autoRestartHandler(battle: Battle) {
     restartJob?.cancel()
     bonusJob?.cancel()
+    pickupSupplies.cancel()
+    stormLightning.stop()
 
     startedRestart = false
 
@@ -275,10 +327,10 @@ class Battle(
         .filter { bonus -> bonus.modes.contains(battle.modeHandler.mode) }
 
       if(availableBonuses.isEmpty()) return
-	  if(bonusType == BonusType.Health && healthIndex > availableBonuses.size) return
-	  if(bonusType == BonusType.DoubleArmor && armorIndex > availableBonuses.size) return
-	  if(bonusType == BonusType.DoubleDamage && damageIndex > availableBonuses.size) return
-	  if(bonusType == BonusType.Nitro && nitroIndex > availableBonuses.size) return
+	  if(bonusType == BonusType.Health && healthIndex >= availableBonuses.size) return
+	  if(bonusType == BonusType.DoubleArmor && armorIndex >= availableBonuses.size) return
+	  if(bonusType == BonusType.DoubleDamage && damageIndex >= availableBonuses.size) return
+	  if(bonusType == BonusType.Nitro && nitroIndex >= availableBonuses.size) return
       val bonusPoint = when(bonusType) {
         BonusType.Health       -> availableBonuses[healthIndex]
         BonusType.DoubleArmor  -> availableBonuses[armorIndex]
@@ -336,38 +388,59 @@ class Battle(
   /**
    * @param forceContainer null = randomly gold or container; true = container; false = gold only
    */
+  /** Drop points still reserved after the gold/container bonus was removed. */
+  fun purgeStaleGoldDropPoints() {
+    val activePoints = bonusProcessor.bonuses.values.mapNotNull { bonus ->
+      when (bonus) {
+        is BattleGoldBonus -> bonus.bonusPoint
+        is BattleContainerBonus -> bonus.bonusPoint
+        else -> null
+      }
+    }.toSet()
+    val activeIds = bonusProcessor.bonuses.values
+      .filter { it is BattleGoldBonus || it is BattleContainerBonus }
+      .map { it.id.toString() }
+      .toSet()
+    droppedGoldBoxes.removeAll { it !in activePoints }
+    droppedGoldIds.removeAll { it !in activeIds }
+  }
+
+  /**
+   * @param forceContainer null = gold (default); true = container; false = gold only
+   *
+   * One physical dropzone holds at most one pending/live gold or container.
+   * Extra requests queue and only fall after a player picks up (or a box expires),
+   * with a fresh "will be dropped soon" siren.
+   */
   public suspend fun spawnGoldBonus(
     siren: String = "",
-    withoutContainers: Boolean = false,
+    withoutContainers: Boolean = true,
     forceContainer: Boolean? = null
   ) {
       val battle = this
 	  val bonusType = BonusType.Gold
+      purgeStaleGoldDropPoints()
       val availableBonuses = battle.map.bonuses
         .filter { bonus -> bonus.types.contains(bonusType) }
         .filter { bonus -> bonus.modes.contains(battle.modeHandler.mode) }
 
-      if(availableBonuses.isEmpty()) return
-      var bonusPoint = availableBonuses.random()
-      // TODO(TitanoMachina) check bonus point in mutableList
-	  while (bonusPoint in droppedGoldBoxes) {
-	      if (droppedGoldBoxes.size != availableBonuses.size) {
-	          bonusPoint = availableBonuses.random()
-		  } else {
-              unusedGoldBoxes.add(battle.bonusProcessor.nextId)
-		      return
-		  }
-	  }
+      if(availableBonuses.isEmpty()) {
+        logger.warn { "spawnGoldBonus: map has no gold points for mode ${modeHandler.mode}" }
+        return
+      }
+      val freePoints = availableBonuses.filter { it !in droppedGoldBoxes }
+      if (freePoints.isEmpty()) {
+        pendingGoldDrops.add(PendingGoldDrop(siren, withoutContainers, forceContainer))
+        logger.info { "spawnGoldBonus: all ${availableBonuses.size} gold points occupied — queued (${pendingGoldDrops.size} waiting)" }
+        return
+      }
+      val bonusPoint = freePoints.random()
 	  droppedGoldBoxes.add(bonusPoint)
 
-      val useContainer = when {
-        forceContainer != null -> forceContainer
-        withoutContainers -> false
-        else -> Random.nextBoolean()
-      }
+      // Containers only when explicitly forced (admin). Fund / player gold = gold only.
+      val useContainer = forceContainer == true
 
       val locale = players.users().map { it.socket.locale }.lastOrNull() ?: SocketLocale.English
-      // gold_spawn is plain text on the client (HTML tags are shown literally).
       val message = if (siren.isNotEmpty()) {
         siren
       } else if (useContainer) {
@@ -395,9 +468,16 @@ class Battle(
         BattleGoldBonus(battle, battle.bonusProcessor.nextId, position, rotation, bonusPoint, message)
       }
       battle.bonusProcessor.incrementId()
-      battle.coroutineScope.launch {
-        battle.bonusProcessor.spawn(bonus)
-      }
+      logger.info { "spawnGoldBonus id=${bonus.id} container=$useContainer msg=$message" }
+      // Register immediately so a second spawn cannot steal the same zone (TOCTOU).
+      battle.bonusProcessor.spawn(bonus)
+  }
+
+  /** Drain one queued gold/container onto a newly freed dropzone (with siren). */
+  suspend fun trySpawnQueuedGoldDrop() {
+    if (pendingGoldDrops.isEmpty()) return
+    val pending = pendingGoldDrops.removeAt(0)
+    spawnGoldBonus(pending.siren, pending.withoutContainers, pending.forceContainer)
   }
 
   fun toBattleData(): BattleData {
@@ -597,7 +677,7 @@ class Battle(
 	}	
 	droppedGoldBoxes.clear()
     droppedGoldIds.clear()
-    unusedGoldBoxes.clear()
+    pendingGoldDrops.clear()
 	healthIndex = 0
     armorIndex = 0
     damageIndex = 0
@@ -605,15 +685,16 @@ class Battle(
     delay(restartTime.inWholeMilliseconds)
 
     startTime = Clock.System.now()
+    // Reset tanks BEFORE RestartBattle so client wipe cannot leave Active tanks
+    // that placeTank() would refuse to recreate.
     players.users().forEach { player ->
-      with(player) {
-        kills = 0
-        deaths = 0
-        score = 0
-        updateStats()
-        battle.mineProcessor.deactivateAll(this, false)
-        respawn()
-      }
+      player.kills = 0
+      player.deaths = 0
+      player.score = 0
+      player.updateStats()
+      mineProcessor.deactivateAll(player, false)
+      smokeProcessor.deactivateAll(player)
+      player.resetSpawnStateForRematch()
     }
 
     fundProcessor.fund = 0
@@ -622,6 +703,23 @@ class Battle(
     Command(CommandName.RestartBattle, properties[BattleProperty.TimeLimit].toString()).sendTo(this)
 
     autoRestartHandler(this)
+    manageBattleBonuses(this)
+    manageStormLightning()
+
+    // Client battleRestart clears local tanks — prepare + force place everyone.
+    // Match mid-battle death timing so camera fly is not skipped by early placeTank.
+    players.users().forEach { player ->
+      player.coroutineScope.launch {
+        try {
+          delay(2000)
+          player.beginPrepareToSpawnOnce()
+          delay(3500)
+          player.placeTank(forceRecreate = true)
+        } catch(error: Exception) {
+          logger.error(error) { "Rematch spawn failed for ${player.user.username}" }
+        }
+      }
+    }
 
     logger.debug { "Restarted battle $id" }
   }

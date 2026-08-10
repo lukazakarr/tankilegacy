@@ -3,3 +3,8 @@ Server/build/
 Server/.gradle/
 Server/.idea/
 *.jar
+
+# ngrok runtime
+tools/ngrok/endpoints.json
+tools/ngrok/ngrok.exe
+

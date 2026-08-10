@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>War — Territory Map</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script>
+    (function () {
+      var q = location.search || "";
+      if (q.indexOf("embed=1") !== -1) document.documentElement.className = "embed";
+    })();
+  </script>
+</head>
+<body>
+  <div class="noise" aria-hidden="true"></div>
+
+  <main class="stage">
+    <header class="turn-panel">
+      <div class="turn-label">TURN <span id="turn-number">3</span>:</div>
+      <div class="turn-timer" id="turn-timer">20h 29m 43s</div>
+    </header>
+
+    <section class="map-shell" aria-label="War territory map">
+      <svg id="war-map" viewBox="0 0 1400 920" role="img" aria-label="Faction territory map">
+        <defs>
+          <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="1.2" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          <pattern id="grain" width="120" height="120" patternUnits="userSpaceOnUse">
+            <rect width="120" height="120" fill="#2a2a2a" />
+            <circle cx="12" cy="18" r="0.6" fill="#3a3a3a" />
+            <circle cx="44" cy="52" r="0.5" fill="#1f1f1f" />
+            <circle cx="78" cy="24" r="0.7" fill="#333" />
+            <circle cx="96" cy="88" r="0.5" fill="#252525" />
+            <circle cx="30" cy="90" r="0.6" fill="#383838" />
+          </pattern>
+        </defs>
+        <rect class="map-bg" width="1400" height="920" fill="url(#grain)" />
+        <g id="territories"></g>
+        <g id="borders"></g>
+        <g id="icons"></g>
+        <g id="labels"></g>
+      </svg>
+
+      <aside class="inspector" id="inspector" hidden>
+        <div class="inspector-name" id="inspector-name">—</div>
+        <div class="inspector-meta" id="inspector-meta"></div>
+      </aside>
+    </section>
+
+    <aside class="legend">
+      <div class="legend-row">
+        <span class="icon-star" aria-hidden="true"></span>
+        <span>Capital</span>
+      </div>
+      <div class="legend-row">
+        <span class="icon-vault" aria-hidden="true"></span>
+        <span>Vault</span>
+      </div>
+      <div class="legend-row">
+        <span class="line line-1" aria-hidden="true"></span>
+        <span>1 victory point in a turn</span>
+      </div>
+      <div class="legend-row">
+        <span class="line line-3" aria-hidden="true"></span>
+        <span>3 victory points in a turn</span>
+      </div>
+      <div class="legend-row">
+        <span class="line line-5" aria-hidden="true"></span>
+        <span>5 victory points in a turn</span>
+      </div>
+    </aside>
+
+    <footer class="score-bar">
+      <span class="score-title">SCORE:</span>
+      <div class="score-item bears">
+        <span class="faction-badge bears" title="Bears"></span>
+        <span id="score-bears">8 / 300</span>
+      </div>
+      <div class="score-item lions">
+        <span class="faction-badge lions" title="Lions"></span>
+        <span id="score-lions">8 / 300</span>
+      </div>
+      <div class="score-item wolves">
+        <span class="faction-badge wolves" title="Wolves"></span>
+        <span id="score-wolves">8 / 300</span>
+      </div>
+    </footer>
+  </main>
+
+  <script src="map-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

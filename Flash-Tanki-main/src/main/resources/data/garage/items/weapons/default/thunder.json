@@ -305,7 +305,7 @@
           "properties": [
             {
               "property": "WEAPON_RELOAD_TIME",
-              "value": 2.50
+              "value": 2.5
             }
           ]
         },
@@ -343,10 +343,10 @@
       "physics": {
         "turretRotationSpeed": 2.179916235740918,
         "turretTurnAcceleration": 2.800031718974503,
-        "impactForce": 3.0,
+        "impactForce": 3,
         "kickback": 2.8043
       }
     }
   },
-  "skins":[]
+  "skins": []
 }

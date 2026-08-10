@@ -10,6 +10,7 @@ import flashtanki.server.client.send
 import flashtanki.server.commands.Command
 import flashtanki.server.commands.CommandName
 import flashtanki.server.extensions.singleOrNullOf
+import flashtanki.server.garage.MicroUpgrades
 
 enum class DamageType(val id: Int, val key: String) {
   Normal(0, "NORMAL"),
@@ -78,6 +79,7 @@ class DamageProcessor(
       source.effects.singleOrNullOf<TankEffect, DoubleDamageEffect>()?.let { effect ->
         totalDamage *= effect.multiplier
       }
+      totalDamage *= MicroUpgrades.battleBonusMultiplier(source.weapon.item)
     }
 
     target.effects.singleOrNullOf<TankEffect, DoubleArmorEffect>()?.let { effect ->

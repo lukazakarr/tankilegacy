@@ -101,7 +101,8 @@ class Server : KoinComponent {
 
     battleProcessor.battles.add(battle)
     battle.autoRestartHandler(battle)
-    battle.manageBattleBonuses(battle)
+    // Supply drops arm on first player join — not at idle battle creation.
+    battle.manageStormLightning()
     promoCodeService.initPromoCodes()
     chatCommandRegistry.apply {
       command("help") {
@@ -574,17 +575,17 @@ class Server : KoinComponent {
       }
 
       command("addxp") {
-        permissions(Permissions.Superuser.toBitfield())
+        permissions(Permissions.DefaultUser.toBitfield().plus(Permissions.Superuser.toBitfield()))
         description("Add or subtract experience points from a user")
         alias("addscore")
 
         argument("amount", String::class) {
-          permissions(Permissions.Superuser.toBitfield())
+          permissions(Permissions.DefaultUser.toBitfield().plus(Permissions.Superuser.toBitfield()))
           description("The amount of experience points to add (use '-' to subtract)")
         }
 
         argument("user", String::class) {
-          permissions(Permissions.Superuser.toBitfield())
+          permissions(Permissions.DefaultUser.toBitfield().plus(Permissions.Superuser.toBitfield()))
           description("The user to add or subtract experience points")
           optional()
         }
@@ -621,16 +622,16 @@ class Server : KoinComponent {
       }
 
       command("addcry") {
-        permissions(Permissions.Superuser.toBitfield())
+        permissions(Permissions.DefaultUser.toBitfield().plus(Permissions.Superuser.toBitfield()))
         description("Add or subtract crystals from a user")
 
         argument("amount", String::class) {
-          permissions(Permissions.Superuser.toBitfield())
+          permissions(Permissions.DefaultUser.toBitfield().plus(Permissions.Superuser.toBitfield()))
           description("The amount of crystals to add (use '-' to subtract)")
         }
 
         argument("user", String::class) {
-          permissions(Permissions.Superuser.toBitfield())
+          permissions(Permissions.DefaultUser.toBitfield().plus(Permissions.Superuser.toBitfield()))
           description("The user to add or subtract crystals")
           optional()
         }

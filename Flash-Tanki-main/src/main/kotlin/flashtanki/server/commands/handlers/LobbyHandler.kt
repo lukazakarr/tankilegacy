@@ -110,6 +110,7 @@ class LobbyHandler : ICommandHandler, KoinComponent {
       battle.players.add(player)
 
       if(!player.isSpectator) {
+        battle.ensurePickupSuppliesForJoin()
         when(battle.modeHandler) {
           is DeathmatchModeHandler -> Command(CommandName.ReserveSlotDm, battle.id, player.user.username)
           is TeamModeHandler       -> Command(CommandName.ReserveSlotTeam, battle.id, player.user.username, team.key)
@@ -361,26 +362,16 @@ class LobbyHandler : ICommandHandler, KoinComponent {
       Command(CommandName.UnloadGarage).send(socket)
       Command(CommandName.EndLayoutSwitch, "BATTLE", "BATTLE").send(socket)
 
+      // Classic Assasans / pickup equipment-change rearm
       val tank = player.tank
       if(tank != null && (tank.state == TankState.Active || tank.state == TankState.SemiActive)) {
         if(player.equipmentChanged && !tank.selfDestructing) {
-          // Client Qohygyd shows this exact ms; kill on player scope so indicator hide
-          // and explosion happen together, then client Nava -> readyToSpawn respawns.
           val delay = 3.seconds
-          tank.selfDestructing = true
 
           Command(CommandName.EquipmentChangedCountdown, delay.inWholeMilliseconds.toString()).send(socket)
 
           player.coroutineScope.launchDelayed(delay) {
-            val liveTank = player.tank ?: return@launchDelayed
-            if(!liveTank.selfDestructing) return@launchDelayed
-            if(liveTank.state != TankState.Active && liveTank.state != TankState.SemiActive) {
-              liveTank.selfDestructing = false
-              return@launchDelayed
-            }
-            liveTank.selfDestructing = false
-            // Visual death (die/kill) so the countdown UI clears on the explosion frame.
-            liveTank.selfDestruct(silent = true)
+            tank.selfDestruct(silent = true)
           }
         }
       } else {
@@ -485,7 +476,8 @@ class LobbyHandler : ICommandHandler, KoinComponent {
 
     battle.autoRestartHandler(battle)
     battle.manageBattleDeletion(battle)
-    battle.manageBattleBonuses(battle)
+    // Supply drops arm on first player join — not when the empty battle is listed.
+    battle.manageStormLightning()
 
     val battleJson = battle.toBattleData().toJson()
     val addBattle = Command(CommandName.AddBattle, battleJson)

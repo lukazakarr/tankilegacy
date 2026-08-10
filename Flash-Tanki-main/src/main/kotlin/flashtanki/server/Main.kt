@@ -161,34 +161,53 @@
 
     override val players: MutableList<UserSocket> = mutableListOf()
 
-    private lateinit var server: ServerSocket
+    private val servers: MutableList<ServerSocket> = mutableListOf()
 
-    private var acceptJob: Job? = null
+    private var acceptJobs: List<Job> = emptyList()
+
+    private fun resolveGamePorts(): List<Int> {
+      val defaults = listOf(2351)
+      val file = java.io.File("listen-ports.json")
+      if (!file.isFile) return defaults
+      return try {
+        val text = file.readText()
+        val matches = Regex("\"gamePorts\"\\s*:\\s*\\[([^\\]]*)\\]").find(text)
+          ?: return defaults
+        val ports = Regex("\\d+").findAll(matches.groupValues[1]).map { it.value.toInt() }.toList()
+        if (ports.isEmpty()) defaults else ports.distinct()
+      } catch (_: Exception) {
+        defaults
+      }
+    }
 
     override suspend fun run(scope: CoroutineScope) {
-      server = aSocket(ActorSelectorManager(Dispatchers.IO))
-        .tcp()
-        .bind(InetSocketAddress("0.0.0.0", 2351))
+      val ports = resolveGamePorts()
+      val selector = ActorSelectorManager(Dispatchers.IO)
+      val coroutineScope = CoroutineScope(scope.coroutineContext + SupervisorJob())
 
-      logger.info { "Started TCP server on ${server.localAddress}" }
+      ports.forEach { port ->
+        val server = aSocket(selector)
+          .tcp()
+          .bind(InetSocketAddress("0.0.0.0", port))
+        servers += server
+        logger.info { "Started TCP game server on ${server.localAddress}" }
+      }
 
-      acceptJob = scope.launch {
-        try {
-          val coroutineScope = CoroutineScope(scope.coroutineContext + SupervisorJob())
-
-          while(true) {
-            val tcpSocket = server.accept()
-            val socket = UserSocket(coroutineContext, tcpSocket)
-            players.add(socket)
-
-            println("Socket accepted: ${socket.remoteAddress}")
-
-            coroutineScope.launch { socket.handle() }
+      acceptJobs = servers.map { server ->
+        scope.launch {
+          try {
+            while (true) {
+              val tcpSocket = server.accept()
+              val socket = UserSocket(coroutineContext, tcpSocket)
+              players.add(socket)
+              println("Socket accepted: ${socket.remoteAddress}")
+              coroutineScope.launch { socket.handle() }
+            }
+          } catch (exception: CancellationException) {
+            logger.debug { "Client accept job cancelled" }
+          } catch (exception: Exception) {
+            logger.error(exception) { "Exception in client accept loop" }
           }
-        } catch(exception: CancellationException) {
-          logger.debug { "Client accept job cancelled" }
-        } catch(exception: Exception) {
-          logger.error(exception) { "Exception in client accept loop" }
         }
       }
     }
@@ -196,8 +215,11 @@
     override suspend fun stop() {
       // TODO(Assasans): Hack to prevent ConcurrentModificationException
       players.toList().forEach { player -> player.deactivate() }
-      acceptJob?.cancel()
-      withContext(Dispatchers.IO) { server.close() }
+      acceptJobs.forEach { it.cancel() }
+      withContext(Dispatchers.IO) {
+        servers.forEach { it.close() }
+      }
+      servers.clear()
 
       logger.info { "Stopped game server" }
     }
@@ -265,7 +287,6 @@
                 .withSubtype(SmokyVisual::class.java, "smoky")
                 .withSubtype(RailgunVisual::class.java, "railgun")
                 .withSubtype(Railgun_XTVisual::class.java, "railgun_xt")
-                .withSubtype(Railgun_TERMINATORVisual::class.java, "railgun_terminator")
                 .withSubtype(ThunderVisual::class.java, "thunder")
                 .withSubtype(FlamethrowerVisual::class.java, "flamethrower")
                 .withSubtype(FreezeVisual::class.java, "freeze")

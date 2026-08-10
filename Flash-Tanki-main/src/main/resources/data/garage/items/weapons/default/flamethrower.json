@@ -596,7 +596,7 @@
     "3": {
       "previewResourceId": 553103,
       "object3ds": 758687,
-      "rank": 23,
+      "rank": 27,
       "price": 210000,
       "properties": [
         {
@@ -613,7 +613,7 @@
           "properties": [
             {
               "property": "WEAPON_RELOAD_TIME",
-              "value": 11.00
+              "value": 11
             }
           ]
         },
@@ -658,5 +658,5 @@
       }
     }
   },
-  "skins":[]
+  "skins": []
 }

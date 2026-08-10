@@ -10,10 +10,10 @@ import flashtanki.server.commands.CommandName
 
 class NitroEffect(
   tank: BattleTank,
-  val multiplier: Double = 1.3
+  val multiplier: Double = 1.4
 ) : TankEffect(
   tank,
-  duration = 55.seconds,
+  duration = 40.seconds,
   cooldown = 20.seconds
 ) {
   override val info: EffectInfo

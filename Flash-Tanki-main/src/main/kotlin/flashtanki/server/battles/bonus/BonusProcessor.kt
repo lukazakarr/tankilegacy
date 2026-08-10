@@ -43,6 +43,9 @@ class BonusProcessor(
       // even if reward logic throws (e.g. container DB errors).
       Command(CommandName.ActivateBonus, bonus.key).sendTo(battle)
       bonuses.remove(bonus.id)
+      if (PickupSuppliesSystem.isSupplyType(bonus.type)) {
+        battle.pickupSupplies.notifyPickedUp(bonus)
+      }
     }
 
     tank.player.user.questOf<TakeBonusQuest> { quest -> quest.bonus == bonus.type }?.let { quest ->

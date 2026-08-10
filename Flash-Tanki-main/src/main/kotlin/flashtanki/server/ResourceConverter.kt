@@ -55,7 +55,8 @@ enum class BonusType(val mapKey: String, val bonusKey: String, val id: Int) {
   Nitro("nitro", "nitro", 4),
   Crystal("crystal", "crystall", 5),
   Gold("gold", "gold", 6),
-  Container("container", "container", 7);
+  Container("container", "container", 7),
+  Mine("mine", "mine", 8);
 
   companion object {
     private val map = values().associateBy(BonusType::mapKey)
@@ -160,7 +161,9 @@ data class ServerMapVisual(
   @Json val dustFarDistance: Int,
   @Json val dustNearDistance: Int,
   @Json val dustParticle: String,
-  @Json val dustSize: Int
+  @Json val dustSize: Int,
+  /** Optional weather flag for client (e.g. "rain" on Garadoki storm). */
+  @Json val weather: String? = null
 )
 
 data class ServerMapResources(
@@ -201,7 +204,8 @@ enum class ServerMapTheme(val key: String, val clientKey: String, val visualKey:
   SummerDay("summer_day", clientKey = "SUMMER", visualKey = "SUMMER"),
   SummerNight("summer_night", clientKey = "SUMMER_NIGHT", visualKey = "SUMMER_NIGHT"),
   Winter("winter_day", clientKey = "WINTER", visualKey = "WINTER"),
-  Space("space", clientKey = "SPACE", visualKey = "SPACE");
+  Space("space", clientKey = "SPACE", visualKey = "SPACE"),
+  Storm("storm", clientKey = "STORM", visualKey = "STORM");
 
   companion object {
     private val map = values().associateBy(ServerMapTheme::key)

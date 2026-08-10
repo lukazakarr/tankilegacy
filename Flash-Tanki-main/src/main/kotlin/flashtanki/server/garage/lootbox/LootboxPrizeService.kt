@@ -33,6 +33,10 @@ class LootboxPrizeService : KoinComponent {
         Prize(name = LocalizedString(mapOf(SocketLocale.English to "125 Repair Kits set", SocketLocale.Russian to "Набор 125 ремкомплектов")), rarity = "UNCOMMON", preview = 716566, id = "health_125"),
         Prize(name = LocalizedString(mapOf(SocketLocale.English to "100 of All Supplies pack", SocketLocale.Russian to "Комплект 100 всех припасов")), rarity = "UNCOMMON", preview = 60287, id = "allsupplies_100"),
         Prize(name = LocalizedString(mapOf(SocketLocale.English to "Moonwalker paint", SocketLocale.Russian to "Краска Луноход")), rarity = "EPIC", preview = 342553, id = "paint_moonwalker"),
+        Prize(name = LocalizedString(mapOf(SocketLocale.English to "Galaxy paint", SocketLocale.Russian to "Краска Галактика")), rarity = "EPIC", preview = 1000001, id = "paint_galaxy"),
+        Prize(name = LocalizedString(mapOf(SocketLocale.English to "Spectrum paint", SocketLocale.Russian to "Краска Спектр")), rarity = "EPIC", preview = 1409542, id = "paint_spectrum"),
+        Prize(name = LocalizedString(mapOf(SocketLocale.English to "Lightning Storm paint", SocketLocale.Russian to "Краска Гроза")), rarity = "EPIC", preview = 1409530, id = "paint_lightning_storm"),
+        Prize(name = LocalizedString(mapOf(SocketLocale.English to "Synesthesia paint", SocketLocale.Russian to "Краска Синестезия")), rarity = "EPIC", preview = 1409545, id = "paint_synesthesia"),
         Prize(name = LocalizedString(mapOf(SocketLocale.English to "5 Gold Boxes set", SocketLocale.Russian to "Набор 5 золотых ящиков")), rarity = "UNCOMMON", preview = 60289, id = "goldboxes_5"),
         Prize(name = LocalizedString(mapOf(SocketLocale.English to "25.000 crystals pack", SocketLocale.Russian to "Пакет 25 000 кристаллов")), rarity = "RARE", preview = 60286, id = "crystals_25000"),
         Prize(name = LocalizedString(mapOf(SocketLocale.English to "3 days of Premium", SocketLocale.Russian to "3 дня премиум аккаунта")), rarity = "UNCOMMON", preview = 60288, id = "premiumdays_3"),
@@ -42,6 +46,8 @@ class LootboxPrizeService : KoinComponent {
         Prize(name = LocalizedString(mapOf(SocketLocale.English to "10 days of Premium", SocketLocale.Russian to "10 дней премиум аккаунта")), rarity = "RARE", preview = 60288, id = "premiumdays_10"),
         Prize(name = LocalizedString(mapOf(SocketLocale.English to "300.000 crystals pack", SocketLocale.Russian to "Пакет 300 000 кристаллов")), rarity = "LEGENDARY", preview = 60286, id = "crystals_300000"),
         Prize(name = LocalizedString(mapOf(SocketLocale.English to "Thunder XT", SocketLocale.Russian to "Гром ХТ")), rarity = "EXOTIC", preview = 60290, id = "thunder_xt"),
+        Prize(name = LocalizedString(mapOf(SocketLocale.English to "Railgun XT", SocketLocale.Russian to "Рельса XT")), rarity = "EXOTIC", preview = 1500016, id = "railgun_xt"),
+        Prize(name = LocalizedString(mapOf(SocketLocale.English to "Hornet XT", SocketLocale.Russian to "Хорнет XT")), rarity = "EXOTIC", preview = 1000011, id = "hornet_xt"),
         Prize(name = LocalizedString(mapOf(SocketLocale.English to "1.000.000 crystals pack", SocketLocale.Russian to "Пакет 1 000 000 кристаллов")), rarity = "EXOTIC", preview = 60286, id = "crystals_1000000")
     )
 
@@ -79,16 +85,20 @@ class LootboxPrizeService : KoinComponent {
         "allsupplies_250" to 14,
         "premiumdays_10" to 15,
         "paint_moonwalker" to 16,
-        "crystals_100000" to 17,
-        "paint_legendary" to 18,
-        "crystals_300000" to 19,
-        "thunder_xt" to 20,
-        "crystals_1000000" to 21
+        "paint_galaxy" to 17,
+        "paint_spectrum" to 18,
+        "paint_lightning_storm" to 19,
+        "paint_synesthesia" to 20,
+        "crystals_100000" to 21,
+        "crystals_300000" to 22,
+        "thunder_xt" to 23,
+        "railgun_xt" to 24,
+        "hornet_xt" to 25,
+        "crystals_1000000" to 26
     )
 
     private val userRepository: IUserRepository by inject()
-
-    private val excludedPrizeRegex = Regex("^paint_.+|.+_xt$")
+    private val marketRegistry: IGarageMarketRegistry by inject()
 
     suspend fun getRandomReward(socket: UserSocket, count: Int): List<LootboxPrize> {
         require(count <= prizes.size) { "Requested count exceeds available elements." }
@@ -107,20 +117,32 @@ class LootboxPrizeService : KoinComponent {
                 val filteredPrizes = if ((isDuplicate || isTriplicate) && selectedPrizes.isNotEmpty()) {
                     selectedPrizes.filter {
                         (prizeCounts[it.id] ?: 0 < 3 || (isTriplicate && prizeCounts[it.id] ?: 0 < 3)) &&
-                                !excludedPrizeRegex.containsMatchIn(it.id) &&
-                                it != lastSelectedPrize
+                                it != lastSelectedPrize &&
+                                !isAlreadyOwnedExclusive(user, it.id)
                     }
                 } else {
                     val rarity = selectRarity()
                     prizes.filter {
                         it.rarity == rarity && (prizeCounts[it.id] ?: 0) < 3 &&
                                 !selectedPrizes.any { selectedPrize -> selectedPrize.id == it.id } &&
-                                !excludedPrizeRegex.containsMatchIn(it.id)
+                                !isAlreadyOwnedExclusive(user, it.id)
                     }
                 }
 
                 if (filteredPrizes.isNotEmpty()) {
                     val selectedPrize = filteredPrizes[random.nextInt(filteredPrizes.size)]
+                    selectedPrizes.add(selectedPrize)
+                    prizeCounts[selectedPrize.id] = (prizeCounts[selectedPrize.id] ?: 0) + 1
+                    lastSelectedPrize = selectedPrize
+                } else {
+                    // Avoid spinning when rarity pool is empty (e.g. all paints/XT already owned).
+                    val fallback = prizes.filter {
+                        !it.id.startsWith("paint_") && !it.id.endsWith("_xt") &&
+                            (prizeCounts[it.id] ?: 0) < 3 &&
+                            !selectedPrizes.any { selectedPrize -> selectedPrize.id == it.id }
+                    }
+                    if (fallback.isEmpty()) break
+                    val selectedPrize = fallback[random.nextInt(fallback.size)]
                     selectedPrizes.add(selectedPrize)
                     prizeCounts[selectedPrize.id] = (prizeCounts[selectedPrize.id] ?: 0) + 1
                     lastSelectedPrize = selectedPrize
@@ -171,8 +193,8 @@ class LootboxPrizeService : KoinComponent {
                                 supplyItem.count.toString()
                             ).send(battlePlayer)
                         }
-                    } else if (data[0].contains("paint")) {
-                        val itemId = data[1]
+                    } else if (id.startsWith("paint_")) {
+                        val itemId = id.removePrefix("paint_")
                         var currentItem = user.items.singleOrNull { userItem -> userItem.marketItem.id == itemId }
                         if (currentItem == null) {
                             currentItem = ServerGarageUserItemPaint(user, itemId)
@@ -180,6 +202,8 @@ class LootboxPrizeService : KoinComponent {
                             entityManager.persist(currentItem)
                             userRepository.updateUser(user)
                         }
+                    } else if (id.endsWith("_xt")) {
+                        grantXtPrize(user, entityManager, id)
                     } else if (data[0].contains("allsupplies")) {
                         val supplies = listOf("health", "armor", "double_damage", "n2o", "mine")
                         val count = data[1].toInt()
@@ -240,6 +264,52 @@ class LootboxPrizeService : KoinComponent {
                 name = prize.name.get(locale)
             )
         }.sortedWith(compareBy { categoryOrder[it.category] })
+    }
+
+    private fun isAlreadyOwnedExclusive(user: User, prizeId: String): Boolean {
+        return when {
+            prizeId.startsWith("paint_") -> {
+                val itemId = prizeId.removePrefix("paint_")
+                user.items.any { it.marketItem.id == itemId }
+            }
+            prizeId.endsWith("_xt") -> {
+                user.ownedSkins.contains(prizeId) ||
+                    user.items.any { it.marketItem.id == prizeId }
+            }
+            else -> false
+        }
+    }
+
+    private suspend fun grantXtPrize(user: User, entityManager: jakarta.persistence.EntityManager, skinOrItemId: String) {
+        val marketItem = marketRegistry.items[skinOrItemId]
+        when (marketItem) {
+            is ServerGarageItemHull -> {
+                if (user.items.none { it.marketItem.id == skinOrItemId }) {
+                    val hull = ServerGarageUserItemHull(user, skinOrItemId, 0)
+                    user.items.add(hull)
+                    entityManager.persist(hull)
+                    userRepository.updateUser(user)
+                }
+            }
+            is ServerGarageItemWeapon -> {
+                if (user.items.none { it.marketItem.id == skinOrItemId }) {
+                    val weapon = ServerGarageUserItemWeapon(user, skinOrItemId, 0)
+                    user.items.add(weapon)
+                    entityManager.persist(weapon)
+                    userRepository.updateUser(user)
+                }
+            }
+            else -> {
+                val skinExists = marketRegistry.items.values.any { item ->
+                    (item as? IServerGarageItemWithSkins)?.skins?.any { skin -> skin.id == skinOrItemId } == true
+                }
+                if (skinExists && user.ownedSkins.add(skinOrItemId)) {
+                    userRepository.updateUser(user)
+                } else if (!skinExists) {
+                    println("XT prize $skinOrItemId has no market item or parent skin definition")
+                }
+            }
+        }
     }
 
     private fun selectRarity(): String {

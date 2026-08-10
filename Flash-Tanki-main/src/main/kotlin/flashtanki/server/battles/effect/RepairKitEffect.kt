@@ -7,7 +7,6 @@ import flashtanki.server.battles.BattleTank
 import flashtanki.server.battles.DamageType
 import flashtanki.server.battles.weapons.FlamethrowerWeaponHandler
 import flashtanki.server.battles.weapons.FreezeWeaponHandler
-import flashtanki.server.battles.weapons.IsidaWeaponHandler
 import flashtanki.server.client.send
 import flashtanki.server.commands.Command
 import flashtanki.server.commands.CommandName
@@ -18,7 +17,7 @@ class RepairKitEffect(
     private var isActive: Boolean = false
 ) : TankEffect(
     tank,
-    duration = 2.seconds,
+    duration = 40.seconds,
     cooldown = 20.seconds
 ) {
     private var totalHealing = 0.0
@@ -32,9 +31,19 @@ class RepairKitEffect(
 
     override suspend fun activate() {
         val maxHealth = tank.hull.modification.maxHealth
-        val totalHealAmount = 4000.0
+        if (tank.health >= maxHealth) {
+            isActive = false
+            return
+        }
+        if (tank.effects.any { it !== this && it is RepairKitEffect }) {
+            isActive = false
+            return
+        }
+
+        val totalHealAmount = maxHealth
         val healInterval = 100.0
-        val healPerInterval = 200.0
+        val ticks = ((duration?.inWholeMilliseconds ?: 2000) / healInterval.toLong()).coerceAtLeast(1)
+        val healPerInterval = totalHealAmount / ticks
 
         isActive = true
         val battle = tank.battle
@@ -53,17 +62,20 @@ class RepairKitEffect(
 
             while (Clock.System.now() < endTime && isActive && totalHealing < totalHealAmount) {
                 delay(healInterval.toLong())
-                val remainingHealAmount = minOf(healPerInterval, totalHealAmount - totalHealing)
+                if (tank.health >= maxHealth) {
+                    break
+                }
+                val remainingHealAmount = minOf(healPerInterval, totalHealAmount - totalHealing, maxHealth - tank.health)
 
-                if (tank.health < maxHealth) {
+                if (remainingHealAmount > 0) {
                     damageProcessor.heal(tank, remainingHealAmount)
                     Command(CommandName.DamageTank, tank.id, remainingHealAmount.toString(), DamageType.Heal.key).send(tank)
                     showVisualEffect = true
+                    totalHealing += remainingHealAmount
                 } else {
                     showVisualEffect = false
+                    break
                 }
-
-                totalHealing += remainingHealAmount
             }
             deactivateEffect()
         }

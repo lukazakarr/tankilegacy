@@ -890,7 +890,7 @@
     "3": {
       "previewResourceId": 677721,
       "object3ds": 999935,
-      "rank": 26,
+      "rank": 27,
       "price": 250000,
       "properties": [
         {
@@ -913,14 +913,14 @@
         },
         {
           "property": "ISIS_SELF_HEALING_PERCENT",
-          "value": 50.00
+          "value": 50
         },
         {
           "property": "WEAPON_CHARGE_RATE",
           "properties": [
             {
               "property": "WEAPON_RELOAD_TIME",
-              "value": 9.00
+              "value": 9
             }
           ]
         },
@@ -1182,5 +1182,5 @@
       }
     }
   },
-  "skins":[]
+  "skins": []
 }

@@ -16,15 +16,15 @@
       "object3ds": 160287,
       "rank": 2,
       "price": 200,
-      "maxHealth": 1000,
+      "maxHealth": 650,
       "properties": [
         {
           "property": "HULL_ARMOR",
-          "value": 1000
+          "value": 650
         },
         {
           "property": "HULL_SPEED",
-          "value": 10.80
+          "value": 10.8
         },
         {
           "property": "HULL_TURN_SPEED",
@@ -62,15 +62,15 @@
       "object3ds": 557817,
       "rank": 9,
       "price": 7650,
-      "maxHealth": 1265,
+      "maxHealth": 1007,
       "properties": [
         {
           "property": "HULL_ARMOR",
-          "value": 1265
+          "value": 1007
         },
         {
           "property": "HULL_SPEED",
-          "value": 11.50
+          "value": 11.5
         },
         {
           "property": "HULL_TURN_SPEED",
@@ -108,15 +108,15 @@
       "object3ds": 653204,
       "rank": 16,
       "price": 62450,
-      "maxHealth": 1618,
+      "maxHealth": 1484,
       "properties": [
         {
           "property": "HULL_ARMOR",
-          "value": 1618
+          "value": 1484
         },
         {
           "property": "HULL_SPEED",
-          "value": 12.20
+          "value": 12.2
         },
         {
           "property": "HULL_TURN_SPEED",
@@ -137,7 +137,7 @@
         }
       ],
       "physics": {
-        "speed": 12.20,
+        "speed": 12.2,
         "turnSpeed": 2.261947,
         "acceleration": 11.69,
         "reverseAcceleration": 15.64,
@@ -152,17 +152,17 @@
     "3": {
       "previewResourceId": 923853,
       "object3ds": 20647,
-      "rank": 24,
+      "rank": 27,
       "price": 200000,
-      "maxHealth": 1765,
+      "maxHealth": 1682,
       "properties": [
         {
           "property": "HULL_ARMOR",
-          "value": 1765
+          "value": 1682
         },
         {
           "property": "HULL_SPEED",
-          "value": 13.00
+          "value": 13
         },
         {
           "property": "HULL_TURN_SPEED",
@@ -183,18 +183,18 @@
         }
       ],
       "physics": {
-        "speed": 13.0,
+        "speed": 13,
         "turnSpeed": 2.6179938,
-        "acceleration": 13.0,
+        "acceleration": 13,
         "reverseAcceleration": 17,
         "sideAcceleration": 24,
         "turnAcceleration": 3.4906585,
         "reverseTurnAcceleration": 6.4577184,
         "damping": 900,
         "mass": 2200,
-        "power": 13.0
+        "power": 13
       }
     }
   },
-  "skins":[]
+  "skins": []
 }

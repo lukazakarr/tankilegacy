@@ -11,7 +11,8 @@
 	
 	<initialWindow> 
 		<title>RetroTanks</title> 
-		<content>StandaloneLoader-2.0.swf?locale=ru&amp;prelauncher=Prelauncher.swf</content> 
+		<!-- SWFs load from local resource server so Client folder SWF edits are not required after sync -->
+		<content>StandaloneLoader-2.0.swf?locale=ru&amp;prelauncher=http%3A%2F%2F127.0.0.1%3A8080%2Fassets%2FPrelauncher.swf%3Fv%3D1786360220&amp;swf=http%3A%2F%2F127.0.0.1%3A8080%2Fassets%2FLoader.swf%3Fv%3D1786360220&amp;library=http%3A%2F%2F127.0.0.1%3A8080%2Fassets%2Flibrary.swf%3Fv%3D1786360220&amp;config=http%3A%2F%2F127.0.0.1%3A8080%2Fassets%2Fconfig.xml%3Fv%3D1786360220&amp;resources=http%3A%2F%2F127.0.0.1%3A8080%2F</content> 
 		<visible>true</visible>
 		<renderMode>direct</renderMode>
 		<depthAndStencil>true</depthAndStencil>

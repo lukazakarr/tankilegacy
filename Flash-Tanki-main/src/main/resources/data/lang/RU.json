@@ -162,7 +162,7 @@
     },
     {
       "key": "GARAGE_INFO_PANEL_UPGRADE_BUTTON_INSUFFICIENT_RANK_LABEL_TEXT",
-      "value": "Для улучшения нужен ранг:"
+      "value": ""
     },
     {
       "key": "STRING_MAIN_PANEL_UPDATE_RANK_NOTICE",
@@ -774,11 +774,11 @@
     },
     {
       "key": "GARAGE_UPGRADE_TEXT",
-      "value": "Улучшить"
+      "value": ""
     },
     {
       "key": "GARAGE_SPEED_UP_TEXT",
-      "value": "Ускорить"
+      "value": ""
     },
     {
       "key": "GARAGE_DAMAGE_PROPERTY",
@@ -1094,7 +1094,7 @@
     },
     {
       "key": "GARAGE_CONFIRM_ALERT_UPGRADE_QEUSTION_TEXT",
-      "value": "Вы подтверждаете улучшение?"
+      "value": ""
     },
     {
       "key": "BATTLE_STAT_KILLS",
@@ -1358,7 +1358,7 @@
     },
     {
       "key": "GARAGE_INFO_PANEL_UPGRADE_BUTTON_COST_LABEL_TEXT",
-      "value": "Улучшить за %1"
+      "value": ""
     },
     {
       "key": "BATTLE_CRYSTAL_BOX_TEXT",
@@ -1458,7 +1458,7 @@
     },
     {
       "key": "BATTLE_UPGRADES_TEXT",
-      "value": "Улучшения"
+      "value": ""
     },
     {
       "key": "SETTINGS_SHOW_BATTLE_CHAT_CHECKBOX_LABEL_TEXT",
@@ -1906,7 +1906,7 @@
     },
     {
       "key": "GARAGE_INFO_PANEL_BUTTON_UPGRADE_TEXT",
-      "value": "Улучшить"
+      "value": ""
     },
     {
       "key": "FREE_BONUSES_WINDOW_BUTTON_CLOSE_TEXT",
@@ -1934,7 +1934,7 @@
     },
     {
       "key": "GARAGE_INFO_PANEL_UPGRADE_BUTTON_INSUFFICIENT_CRYSTALS_LABEL_TEXT",
-      "value": "Для улучшения нужны кристаллы: %1"
+      "value": ""
     },
     {
       "key": "CAPTCHA_INCORRECT",

@@ -62,5 +62,4 @@
       "CP"
     ],
     "theme": "WINTER"
-  }
-]
+  },{"enabled":true,"mapId":"map_lukson","mapName":"Garadoki","maxPeople":16,"preview":1300174,"maxRank":30,"minRank":1,"supportedModes":["DM","TDM","CTF","CP"],"theme":"STORM"}]

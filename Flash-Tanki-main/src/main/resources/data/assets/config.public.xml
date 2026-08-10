@@ -1,0 +1,7 @@
+<cfg xmlns="http://alternativaplatform.com/core/config.xsd">
+  <server address="4.tcp.eu.ngrok.io">
+    <port>24515</port>
+  </server>
+  <resources>https://fountainless-jase-strangely.ngrok-free.dev/</resources>
+  <status>available</status>
+</cfg>

@@ -1,0 +1,324 @@
+/* War Domination map — tactical dark UI */
+:root {
+  --bg: #1c1c1c;
+  --panel: #0d0d0d;
+  --text: #f2f2f2;
+  --muted: #c8c8c8;
+  --timer: #f0b42a;
+  --bears: #7a3a32;
+  --bears-stroke: #a35a4e;
+  --lions: #6e6a3d;
+  --lions-stroke: #94905a;
+  --wolves: #4a3a6e;
+  --wolves-stroke: #6d5a9a;
+  --neutral: #3a3a3a;
+  --neutral-stroke: #555;
+  --vp1: #8a8a8a;
+  --vp3: #2f6b3a;
+  --vp5: #39d24a;
+  --star: #ff8a1f;
+  --vault: #f0d23a;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Bahnschrift Condensed", "Segoe UI Condensed", "Arial Narrow", sans-serif;
+  overflow-x: hidden;
+}
+
+html.embed body {
+  overflow: hidden;
+}
+
+html.embed .stage {
+  min-height: 100vh;
+  padding: 10px 12px 14px;
+  gap: 8px;
+}
+
+html.embed .noise {
+  opacity: 0.06;
+}
+
+.noise {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  opacity: 0.09;
+  background-image:
+    radial-gradient(circle at 20% 30%, #fff 0.5px, transparent 0.6px),
+    radial-gradient(circle at 70% 60%, #000 0.6px, transparent 0.7px),
+    radial-gradient(circle at 40% 80%, #fff 0.4px, transparent 0.5px);
+  background-size: 3px 3px, 4px 4px, 5px 5px;
+  z-index: 1;
+}
+
+.stage {
+  position: relative;
+  z-index: 2;
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: 18px 22px 24px;
+  gap: 12px;
+}
+
+.turn-panel {
+  justify-self: start;
+  line-height: 1.05;
+  user-select: none;
+}
+
+.turn-label {
+  font-size: clamp(28px, 3.2vw, 42px);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.turn-timer {
+  margin-top: 4px;
+  font-size: clamp(24px, 2.8vw, 36px);
+  font-weight: 700;
+  color: var(--timer);
+  letter-spacing: 0.02em;
+}
+
+.map-shell {
+  position: relative;
+  width: min(1400px, 100%);
+  margin: 0 auto;
+  align-self: center;
+}
+
+#war-map {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 4px;
+  background: #262626;
+  box-shadow: 0 0 0 1px #111, 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.territory {
+  cursor: pointer;
+  transition: fill 120ms ease, stroke 120ms ease, filter 120ms ease;
+}
+
+.territory:hover,
+.territory.is-hover {
+  filter: brightness(1.18);
+}
+
+.territory.is-selected {
+  filter: brightness(1.28);
+}
+
+.territory-label {
+  pointer-events: none;
+  fill: #f5f5f5;
+  font-family: "Bahnschrift Condensed", "Segoe UI Condensed", "Arial Narrow", sans-serif;
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  paint-order: stroke fill;
+  stroke: rgba(0, 0, 0, 0.55);
+  stroke-width: 2.5px;
+}
+
+.vp-ring {
+  fill: none;
+  pointer-events: none;
+}
+
+.vp-ring.vp-1 {
+  stroke: var(--vp1);
+  stroke-width: 1.5;
+}
+
+.vp-ring.vp-3 {
+  stroke: var(--vp3);
+  stroke-width: 3.5;
+}
+
+.vp-ring.vp-5 {
+  stroke: var(--vp5);
+  stroke-width: 5.5;
+  filter: url(#softGlow);
+}
+
+.capital-star {
+  fill: var(--star);
+  stroke: #7a3a00;
+  stroke-width: 0.8;
+}
+
+.vault-square {
+  fill: var(--vault);
+  stroke: #7a6500;
+  stroke-width: 0.8;
+}
+
+.legend {
+  position: absolute;
+  left: 28px;
+  bottom: 92px;
+  display: grid;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  user-select: none;
+  pointer-events: none;
+}
+
+.legend-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.icon-star {
+  width: 16px;
+  height: 16px;
+  background: var(--star);
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+
+.icon-vault {
+  width: 14px;
+  height: 14px;
+  background: var(--vault);
+  border-radius: 1px;
+}
+
+.line {
+  display: inline-block;
+  width: 34px;
+  border-radius: 2px;
+}
+
+.line-1 {
+  height: 2px;
+  background: var(--vp1);
+}
+
+.line-3 {
+  height: 4px;
+  background: var(--vp3);
+}
+
+.line-5 {
+  height: 6px;
+  background: var(--vp5);
+  box-shadow: 0 0 8px rgba(57, 210, 74, 0.55);
+}
+
+.score-bar {
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  min-width: min(720px, 94vw);
+  padding: 12px 28px;
+  border-radius: 999px;
+  background: #050505;
+  border: 1px solid #1a1a1a;
+  box-shadow: inset 0 0 0 1px #0a0a0a, 0 10px 28px rgba(0, 0, 0, 0.4);
+  font-size: clamp(18px, 2vw, 24px);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  user-select: none;
+}
+
+.score-title {
+  opacity: 0.95;
+}
+
+.score-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.faction-badge {
+  width: 22px;
+  height: 26px;
+  clip-path: polygon(50% 0%, 100% 18%, 100% 72%, 50% 100%, 0 72%, 0 18%);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.faction-badge.bears {
+  background: linear-gradient(180deg, #b24a3d, #6a2a24);
+}
+
+.faction-badge.lions {
+  background: linear-gradient(180deg, #c2b45a, #6e6a2f);
+}
+
+.faction-badge.wolves {
+  background: linear-gradient(180deg, #7a62b8, #3d2f62);
+}
+
+.inspector {
+  position: absolute;
+  right: 18px;
+  top: 18px;
+  min-width: 180px;
+  padding: 12px 14px;
+  background: rgba(8, 8, 8, 0.88);
+  border: 1px solid #2a2a2a;
+  border-radius: 8px;
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+.inspector[hidden] {
+  display: none;
+}
+
+.inspector-name {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.inspector-meta {
+  margin-top: 4px;
+  font-size: 15px;
+  color: #cfcfcf;
+}
+
+@media (max-width: 900px) {
+  .legend {
+    position: static;
+    margin: 8px 0 0 4px;
+    font-size: 15px;
+  }
+
+  .stage {
+    grid-template-rows: auto auto auto auto;
+  }
+
+  .score-bar {
+    gap: 14px;
+    padding: 10px 16px;
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: 18px;
+  }
+}

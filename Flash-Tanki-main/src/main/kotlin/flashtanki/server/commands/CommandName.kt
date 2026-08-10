@@ -191,6 +191,9 @@ enum class CommandName(val category: CommandCategory, val key: String, val side:
   InitDomModel(CommandCategory.Battle, "init_dom_model", CommandSide.Client),
   InitGuiModel(CommandCategory.Battle, "init_gui_model", CommandSide.Client),
   InitMineModel(CommandCategory.Battle, "init_mine_model", CommandSide.Client),
+  InitSmokeSupply(CommandCategory.Battle, "init_smoke_supply", CommandSide.Client),
+  UpdateSmokeSupply(CommandCategory.Battle, "update_smoke_supply", CommandSide.Client),
+  InitSmokes(CommandCategory.Battle, "init_smokes", CommandSide.Client),
   InitEffects(CommandCategory.Battle, "init_effects", CommandSide.Client),
   InitFlags(CommandCategory.Battle, "init_flags", CommandSide.Client),
   BattleMessage(CommandCategory.Battle, "battle_message", CommandSide.Client),
@@ -293,6 +296,15 @@ enum class CommandName(val category: CommandCategory, val key: String, val side:
    */
   ClientTriggerMine(CommandCategory.Battle, "hit_mine", CommandSide.Client),
 
+  /* Smoke grenade */
+  ThrowSmoke(CommandCategory.Battle, "throw_smoke", CommandSide.Server),
+  PutSmoke(CommandCategory.Battle, "put_smoke", CommandSide.Client),
+  ActivateSmoke(CommandCategory.Battle, "activate_smoke", CommandSide.Client),
+  RemoveSmoke(CommandCategory.Battle, "remove_smoke", CommandSide.Client),
+
+  /** Storm map lightning flash: intensity, durationMs, playAudio (0/1) */
+  StormLightningFlash(CommandCategory.Battle, "storm_lightning", CommandSide.Client),
+
   StartFire(CommandCategory.Battle, "start_fire", CommandSide.Server),
   StopFire(CommandCategory.Battle, "stop_fire", CommandSide.Server),
 
@@ -363,6 +375,13 @@ enum class CommandName(val category: CommandCategory, val key: String, val side:
   InitMountedItem(CommandCategory.Garage, "init_mounted_item", CommandSide.Client),
   InitGarageMarket(CommandCategory.Garage, "init_market", CommandSide.Client),
   TryBuyItem(CommandCategory.Garage, "try_buy_item", CommandSide.Server),
+  /**
+   * Micro-upgrade a single property on an owned weapon/hull.
+   * @argument {String} itemId - Market item id (e.g. smoky)
+   * @argument {String} property - Property name (e.g. DAMAGE)
+   */
+  TryUpgradeProperty(CommandCategory.Garage, "try_upgrade_property", CommandSide.Server),
+  UpgradeProperty(CommandCategory.Garage, "upgrade_property", CommandSide.Client),
 
   /**
    * Sent after successful garage purchase
