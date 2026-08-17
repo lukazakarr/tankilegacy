@@ -19,6 +19,10 @@ repositories {
     url = uri("https://maven.pkg.jetbrains.space/public/p/ktor/eap")
     name = "ktor-eap"
   }
+  maven {
+    url = uri("https://m2.dv8tion.net/releases")
+    name = "dv8tion"
+  }
 }
 
 dependencies {
@@ -64,8 +68,9 @@ dependencies {
 
   implementation("com.github.ajalt.clikt:clikt:3.5.0")
 
-  // lib discord bot
-  implementation(files("gradle/wrapper/JDA-4.3.0_277.jar"))
+  // lib discord bot (resolved from the official JDA maven repo so transitive
+  // dependencies are pulled in; the bundled local jar was dependency-less)
+  implementation("net.dv8tion:JDA:4.3.0_277")
 }
 
 tasks.withType<KotlinCompile> {
