@@ -1,0 +1,19 @@
+{
+  "name": "tankilegacy (FlashTanki server)",
+  "user": "ubuntu",
+  "install": "bash .cursor/install.sh",
+  "start": "bash .cursor/start.sh",
+  "terminals": [
+    {
+      "name": "game-server",
+      "description": "FlashTanki Kotlin game server. Game TCP on 2351, resource HTTP on 8080, web API on 8081, Discord OAuth on 7777. Reads the local MariaDB 'flashtanki' database.",
+      "command": "cd Flash-Tanki-main && export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 && export PATH=\"$JAVA_HOME/bin:$PATH\" && java -jar build/libs/flashtanki-server-1.0.0-all.jar"
+    }
+  ],
+  "ports": [
+    { "name": "game", "port": 2351 },
+    { "name": "discord-oauth", "port": 7777 },
+    { "name": "resources", "port": 8080 },
+    { "name": "web-api", "port": 8081 }
+  ]
+}
